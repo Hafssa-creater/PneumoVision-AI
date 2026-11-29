@@ -651,3 +651,31 @@ Préparation globale : 5/11 étapes validées (45,5 %, hors étape 0). Étape 6 
 - **Conservation :** 38 décisions, autres 18 livrables, trois contrats, six endpoints, six artefacts, plans A/B/C, 0 DH et 100 Go (65/3/7/7/8/7/3), Docker local obligatoire et public conditionnel inchangés. C01 reste ouvert. Aucun accord individuel ou Go opérationnel déduit.
 - **Tests techniques :** aucun. Aucune installation, acquisition, implémentation, exécution technique du projet, entraînement, inférence, mesure, déploiement. Étape 10, audit 11, reconfirmation J1 et preuves futures restent requis.
 - **Prochaine action :** attendre validation explicite du bilan S6.19, lever ou accepter explicitement les réserves documentaires avec propriétaires/échéances et conserver C01 ouvert jusqu'à preuve d'intégration. Ne déclarer l'étape 6 définitivement clôturée ni commencer l'étape 7 sans instruction appropriée. Réimporter STATUS authentique après append local et vérification.
+## État courant — R00.1, 29 novembre 2026
+
+Cette entrée additive prévaut sur les statuts historiques. Les étapes 01–11 sont déclarées validées documentairement sous réserves dans les discussions de préparation ; 15 guides, 3 contrats (Data V1.1, IA/API V1.2), index V1.1 et 38 décisions. C01 déclaré clos documentairement dans le contexte de reprise ; contrôle du G04 local et clauses exactes des contrats/audit non réexécutés ici. Les journaux détaillés des étapes 7–11 ne sont pas présents dans le registre transmis : les récupérer sans réécrire l'historique. Aucun accord individuel des autres membres présumé.
+
+### Configuration personnelle
+
+| Étape | Preuve rapportée par la porteuse |
+|---|---|
+| J1.1–3 | Python 3.13.15, pip 26.3, venv isolé, Git 2.55.0.windows.3, dépôt privé initialisé et push initial 047408c |
+| J1.4–5 | torch 2.14.0+cu126, torchvision 0.29.0+cu126, SHA256 officiels OK ; CUDA 12.6, NVIDIA T1200 4 Gio ; multiplication CUDA, pont NumPy, NMS CUDA, DenseNet121 weights=None sur entrée synthétique [1,3,224,224] -> [1,3], sorties finies |
+| J1.6 | Imports Data/API/tests et pip check OK ; inventaire figé, réinstallation non testée |
+| J1.7–8 | Node 24.22.3, npm 11.19.1 ; Docker engine 29.8.1, Compose 5.5.1, WSL2 ; hello-world et Compose temporaire réussis |
+| J1.9 | Audit partiel ; réserves ci-dessous et validation finale attendue |
+
+CPU i7-11850H 8 coeurs/16 threads, RAM 31,67 Gio, pilote NVIDIA 595.95. VS Code et extensions présentes ; sélection IDE de .venv à confirmer. Interpréteur PowerShell vérifié. Aucun entraînement, téléchargement de poids préentraînés, benchmark, test API applicatif, test externe ou déploiement applicatif effectué. Aucun résultat clinique.
+
+### Données et stockage
+
+RSNA acquis via Kaggle : ZIP 3 932 287 530 octets, CRC OK, SHA-256 calculé localement `133acacf95aa68c4d219124b17937f31cec073052096b9f9b122180df9d9af18` (pas une empreinte fournisseur vérifiée). Archive déplacée dans data/bronze/archives ; stage_2 : 26 684 DICOM train et deux CSV originaux, 26 686 fichiers extraits. 3 000 images test du challenge non extraites, non assimilées à un externe indépendant. Conditions RSNA applicables au compte et droits par usage non confirmés explicitement : ne pas exploiter avant confirmation. CheXpert complet hors budget, Small non confirmé ; VinDr accès en attente, référent académique sollicité ; PadChest à examiner. Colab/Kaggle accessibles, quotas GPU et droits cloud non testés.
+
+Mesures rapportées : data 6,976 Gio ; venv 4,623 Gio ; docs 0,002 Gio ; wheels 2,430 Gio ; artefacts 0 ; sous-total 14,031 Gio. Cache pip global 3448 MB, Docker global (images 14,27 GB, conteneurs 994,1 MB, volumes 926,2 MB, cache build 6,754 GB) non imputés intégralement au projet ; espace libre C 692,45 Gio avant acquisition. Enveloppe Python 8 Go proche du plafond (venv+wheels environ 7,57 Go décimaux) avant cache attribuable ; arbitrage/nettoyage ciblé à vérifier. Pas de purge globale. Budget financier annoncé 0 DH, aucun coût signalé.
+
+### Fichiers et prochaines actions
+
+- Modifications locales attestées : .gitignore, requirements/locks/windows-research-serve-cu126.txt ; quatre fichiers .in demandés, présence à vérifier. Arborescence publique et privée créée ; 7 exclusions Git testées. Aucun fichier médical à committer.
+- README et configurations de base proposés pour revue ; pas de configuration scientifique fictive. CPU/Linux, sécurité des dépendances, reproductibilité, C01 local, documents manquants, droits, budget attribuable et revue équipe restent ouverts.
+- Valider et intégrer les ajouts aux registres sans écrasement, inspecter git diff et fichiers indexés, commit/push explicites. Reprendre les journaux 7–11 originaux dès disponibilité.
+- Prochaine action : R01 / G01 théorie et exercices synthétiques ; données RSNA réelles uniquement après preuve des droits. Audit labels, mapping, groupes, codecs et plan A/B/C avant entraînement. Aucun niveau limited_demo ou complete_mvp atteint.

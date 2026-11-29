@@ -152,3 +152,15 @@ La porteuse du projet a validé définitivement `docs/preparation/06_index_guide
 G01 `docs/guides/G01_imagerie_dicom.md` V1.0 est rédigé et **en attente de validation explicite**. Son contenu pédagogique ne ratifie ni une nouvelle technologie ni un contrat. G02 et les contrats ne sont pas commencés. Les conditions de S05-07 (contrôle étape 10, audit étape 11, confirmation J1), les plans A/B/C, les six artefacts, les six endpoints, les priorités et les enveloppes budgétaires restent inchangés.
 
 **Total actuel : 38 décisions ; aucune ajoutée, modifiée ou supprimée.** Les mentions antérieures « étape 6 non commencée » sont historiques. Le statut actuel figure dans `docs/management/STATUS.md`. Accord individuel des autres membres et synchronisation Git non attestés. Aucune installation, collecte, expérimentation ou validation technique réalisée.
+## Journal R00.1 — 29 novembre 2026
+
+Les 38 décisions historiques restent conservées. Les validations documentaires ultérieures des étapes 6–11 sont rapportées dans STATUS ; elles ne constituent pas de preuves scientifiques.
+
+- T04-01 : dérogation locale Python 3.13.15 explicitement choisie par la porteuse, en conservant Python 3.12 comme référence documentaire commune tant que l'équipe n'a pas ratifié une modification globale. Node 24.22.3 LTS. Alternative Python 3.11 écartée pour ce poste afin de conserver le venv testé. Impact : lock Windows spécifique ; Linux/CPU et autres postes à tester.
+- T04-02 : torch 2.14.0+cu126 et torchvision 0.29.0+cu126 installés dans le venv ; SHA-256 comparés aux index officiels avec succès, imports et calcul GPU réussis. CPU de secours et réinstallation complète non validés. Aucun changement de famille.
+- P3-1 à P3-6 : RSNA stage_2 acquis et extrait localement ; droits effectifs par usage à confirmer explicitement. CheXpert complet affiché à 471,17 Go, hors budget ; version Small officielle non retrouvée. Report de CheXpert proposé. VinDr réservé au test externe, accès en attente ; PadChest reste à examiner. Démarrage pédagogique mono-source proposé, sans ratifier définitivement B/C ni autoriser entraînement avant les gates. Aucun test final utilisé.
+- S05-04 : inventaire Windows combiné research/serve CUDA figé, liens directs officiels torch/vision et hashes ; réinstallation et revue des dépendances transitives non réalisées.
+- S05-05/06 : arborescence locale créée ; exclusions /artifacts/, /backend/demo/ et /reports/private/ ajoutées et vérifiées. Les fichiers privés restent hors Git ; aucun droit de diffusion déduit.
+- Budget 0 DH / 100 Go et enveloppes historiques maintenus ; attribution du cache et de Docker à vérifier. Ne pas purger globalement.
+
+Aucune nouvelle décision numérotée ratifiée. Accord individuel de l'équipe, plan scientifique final, droits RSNA et promotion de release restent à établir.

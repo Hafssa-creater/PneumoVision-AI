@@ -1,0 +1,5 @@
+﻿-r core.in
+fastapi
+pydantic
+uvicorn
+python-multipart

@@ -1,0 +1,8 @@
+﻿-r core.in
+pandas
+pyarrow
+pydicom
+scikit-learn
+scipy
+matplotlib
+tqdm

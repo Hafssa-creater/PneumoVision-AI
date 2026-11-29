@@ -1,0 +1,12 @@
+.git
+.venv
+data
+artifacts
+notebooks
+reports
+backend/demo
+frontend
+**/__pycache__
+.env
+.env.*
+!.env.example
