@@ -1,0 +1,46 @@
+# Mapping candidat : aucun indice utilisable pour l'entraînement réel.
+data_contract_version: '1.1'
+mapping_version: 'mapping-candidate-01'
+approval: pending
+approval_ref: null
+class_order: null
+candidate_symbols:
+  - no_annotated_abnormality
+  - target_lung_opacity
+  - other_annotated_abnormalities
+
+sources:
+  rsna:
+    source_release: stage_2
+    approval: pending
+    evidence_ref: null
+    candidate_mapping:
+      'Normal': no_annotated_abnormality
+      'Lung Opacity': target_lung_opacity
+      'No Lung Opacity / Not Normal': other_annotated_abnormalities
+    # Une catégorie challenge ne constitue pas un diagnostic clinique.
+  chexpert:
+    source_release: null
+    approval: pending
+    evidence_ref: null
+    annotation_states:
+      '1': positive
+      '0': negative
+      '-1': uncertain
+    missing_annotation_state: not_mentioned
+    candidate_policy:
+      separate_support_devices: true
+      no_finding_with_other_positive_observation: conflict
+      uncertain_observations: uncertain
+      ambiguous_cooccurrences: pending
+      missing_is_negative: false
+    candidate_mapping: null  # règles complètes à approuver, pas de conversion implicite
+  chestdr:
+    approval: pending
+    candidate_mapping: null
+  vinbigdata:
+    approval: pending
+    candidate_mapping: null
+
+# Indices fictifs réservés aux tests logiciels.
+synthetic_class_order: [toy_a, toy_b, toy_c]

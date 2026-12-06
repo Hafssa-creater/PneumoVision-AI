@@ -1,0 +1,11 @@
+# AV-DATA-LOCAL-EXTERNAL-04 — Évaluation externe au niveau image
+
+Décision de l'utilisatrice : maintien du Plan A, VinBigData évalué au niveau image, sans prétendre à un groupement patient vérifié. Périmètre académique local non commercial. Le présent avenant enregistre cette décision et propose son implémentation candidate ; il ne constitue pas une admission opérationnelle et ne remplace pas les contrôles canoniques encore en place.
+
+- Les 300 fichiers sélectionnés du train de la compétition Kaggle constituent un échantillon externe candidat, distinct du test officiel VinDr-CXR. Aucun entraînement, réglage de seuil, sélection de modèle ou augmentation de développement sur cet échantillon.
+- `patient_group_id=null`, `patient_grouping_confidence=unknown` : ne jamais remplacer le patient par l'image. Déclarer l'impossibilité de vérifier l'indépendance patient, y compris intersources. Métriques au niveau image uniquement ; pas d'intervalle de confiance prétendant à des observations patients indépendantes. Échantillonnage enrichi par classe : pas d'estimation de prévalence ni de performance populationnelle sans justification.
+- Conserver population adulte AP/PA, consensus candidat trois lecteurs, contrôle des annotations, profil de décodage et doublons. Exclure les cas non résolus ; si couverture insuffisante, ne pas promouvoir l'externe. Contrôles exacts fichiers/pixels ne garantissent pas l'absence de doublons réencodés.
+- Le futur gel Gold et le lecteur externe devront être adaptés explicitement à ce protocole ; ne pas utiliser les fichiers candidats comme un Gold canonique. Le protocole et le modèle doivent être gelés avant évaluation. Le stockage réservé et les conditions d'accès doivent être vérifiés avant remise au membre IA.
+- CheXpert : inventaire des fichiers et réutilisation des effectifs de la revue antérieure uniquement ; pas de nouvelles transformations, matérialisation, harmonisation ou entraînement tant que la portée des droits correspondants reste incertaine. Conditions Stanford art. 1, 3–7 ; conditions Kaggle VinBigData B.7.A/B. Le statut des droits RSNA finaux reste distinct.
+
+Ne pas écraser Data V1.1 ni les décisions précédentes. Reporter cette décision et la réalisation réelle dans DECISIONS.md et STATUS.md locaux après exécution, sans perdre l'historique. Les contrats IA/API ne changent pas dans ce lot candidat.

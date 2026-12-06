@@ -1,0 +1,7 @@
+# L06B.4 — CheXpert, audit candidat
+
+Décision proposée : une seule livraison finale à M2 ; plan A conditionnel, B/C en secours. Pas de promotion automatique. Références : Data V1.1, notebook 02_data_quality(6), publication CheXpert https://cdn.aaai.org/ojs/3834/3834-13-6892-1-10-20190701.pdf .
+
+Le script reprend les deux simulations du notebook, sur les clés train uniquement. L'âge numérique 18–120, la projection AP/PA et le groupe patient sont des filtres candidats. Le mapping strict et la variante sans Support Devices ne constituent pas une équivalence clinique RSNA. Les états inconnus/incertains, conflits et cooccurrences restent non opérationnels. Les champs absents de l'objet JSON sont traités comme non mentionnés selon le notebook ; vérifier la convention de la release exacte avant admission.
+
+Exécuter depuis la racine : `python scripts/audit_chexpert_candidates.py --confirm-local-audit`. Ne partager que les agrégats. Ce script lit les chemins Parquet mais pas les pixels. Il ne crée ni manifeste ni labels opérationnels. Les contrôles de qualité déjà réalisés dans le notebook doivent être reliés aux occurrences exactes ; le stockage en Parquet d'images embarquées nécessite une stratégie compatible avec le contrat Data (fichiers image autorisés, inventaire/provenance), sans convertir silencieusement un locator en image_path. Restent : droits et release, unité d'âge, mapping M2, indépendance et doublons intersources, cloisonnement, admission et tests réels. Aucun changement des contrats ni registres canoniques. Aucune nouvelle donnée téléchargée.

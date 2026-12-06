@@ -1,0 +1,16 @@
+# Plan A: candidate protocol only. Never authorizes real test access.
+data_contract_version: '1.1'
+evaluation_version: null
+approval: pending
+approval_ref: null
+external_source: vinbigdata
+external_avenant_ref: null
+test_selection_locked: true
+evaluation_after_model_freeze: true
+selection_splits: [train, val]
+reserved_splits: [test_internal, test_external]
+seed: 42
+external_candidate_count: 300
+external_grouping_policy: verified_patient_only
+external_decode_profile: null
+metrics: [accuracy, macro_f1, per_class_precision, per_class_recall, confusion_matrix, roc_auc_ovr]

@@ -1,0 +1,80 @@
+# Configuration de travail — aucune autorisation automatique de traitement réel.
+data_contract_version: '1.1'
+config_version: 'data-candidate-01'
+mode: synthetic
+plan: null  # A, B ou C après ratification
+real_execution_enabled: false
+
+# Tous les chemins sont relatifs à DATA_ROOT (data/ par défaut).
+data_root_env: DATA_ROOT
+data_root_default: data
+paths:
+  bronze_inventory: metadata/bronze_inventory.parquet
+  access_register: metadata/access_register.parquet
+  audits: metadata/audits
+  silver: silver/manifests
+  gold: gold
+  cache: cache
+
+# Les droits déclarés par la porteuse ne remplacent pas le registre par usage.
+# access_ref doit pointer vers une revue privée valide avant toute action réelle.
+sources:
+  rsna:
+    candidate_path: bronze/rsna/stage_2
+    source_release: stage_2
+    role: development_candidate
+    rights_declared: confirmed
+    access_ref: null
+    admission_status: pending
+  chexpert:
+    candidate_path: tmp/chexpert_v1
+    source_release: null
+    role: development_candidate
+    rights_declared: confirmed
+    access_ref: null
+    admission_status: pending
+  chestdr:
+    candidate_path: tmp/chestdr_v1
+    source_release: null
+    role: development_candidate
+    rights_declared: confirmed
+    access_ref: null
+    admission_status: pending
+    contract_source_approval: false
+  vinbigdata:
+    candidate_path: tmp/vinbigdata
+    source_release: null
+    role: external_candidate
+    rights_declared: confirmed
+    access_ref: null
+    admission_status: pending
+    contract_source_approval: false  # identité exacte et lien avec VinDr-CXR à établir
+
+quality:
+  population: adult
+  candidate_min_age_years: 18
+  candidate_age_range_years: [0, 120]
+  rsna_numeric_age_unit: null
+  allowed_projections: [AP, PA]
+  require_verified_patient: true
+  reject_constant_images: true
+  unresolved_duplicates: quarantine
+  preserve_originals: true
+
+split:
+  version: null
+  approval: pending
+  seed: 42
+  candidate_ratios:
+    train: 0.70
+    val: 0.15
+    test_internal: 0.15
+  group_by_patient: true
+  group_known_studies_and_duplicates: true
+  external_locked: true
+  training_allowed_splits: [train, val]
+
+runtime:
+  num_workers: 0  # point de départ Windows
+  cache_enabled: false
+  drop_last_evaluation: false
