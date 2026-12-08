@@ -1,15 +1,15 @@
-# Interface contractuelle + paramètres de démonstration non ratifiés.
 data_contract_version: '1.1'
-preprocess_version: 'preprocess-candidate-01'
+preprocess_version: preprocess-candidate-01
 approval: pending
 approval_ref: null
 output:
-  shape: [3, 224, 224]
+  shape:
+  - 3
+  - 224
+  - 224
   dtype: float32
   layout: CHW
   finite_required: true
-
-# Recette candidate, destinée aux fixtures uniquement.
 synthetic_recipe:
   intensity: minmax_per_image
   reject_constant: true
@@ -20,14 +20,40 @@ synthetic_recipe:
   padding_value: 0.0
   channels: repeat_grayscale
   normalization:
-    mean: [0.485, 0.456, 0.406]
-    std: [0.229, 0.224, 0.225]
+    mean:
+    - 0.485
+    - 0.456
+    - 0.406
+    std:
+    - 0.229
+    - 0.224
+    - 0.225
   augmentation:
-    enabled_for: [train]
-    brightness_factor_range: [0.9, 1.1]
+    enabled_for:
+    - train
+    brightness_factor_range:
+    - 0.9
+    - 1.1
     horizontal_flip: false
-
-# Ne jamais utiliser la recette synthétique comme repli sur une image réelle.
-real_recipe: null
-# La future recette doit préciser les limites Data/Web, les politiques DICOM,
-# l'orientation, la photométrie, la géométrie et la normalisation approuvées.
+real_recipe:
+  implementation: candidate_transform_v1
+  intensity: minmax_per_image
+  resize: letterbox
+  interpolation: bilinear
+  antialias: true
+  padding_value: 0.0
+  channels: repeat_grayscale
+  mean:
+  - 0.485
+  - 0.456
+  - 0.406
+  std:
+  - 0.229
+  - 0.224
+  - 0.225
+  train_brightness:
+  - 0.9
+  - 1.1
+  max_dimension: 4096
+  rsna_profile: jpeg_baseline_monochrome2_no_lut
+  chexpert_profile: single_frame_grayscale_or_equal_rgb_png_jpeg

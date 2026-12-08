@@ -679,3 +679,8 @@ Mesures rapportées : data 6,976 Gio ; venv 4,623 Gio ; docs 0,002 Gio ; wheels 
 - README et configurations de base proposés pour revue ; pas de configuration scientifique fictive. CPU/Linux, sécurité des dépendances, reproductibilité, C01 local, documents manquants, droits, budget attribuable et revue équipe restent ouverts.
 - Valider et intégrer les ajouts aux registres sans écrasement, inspecter git diff et fichiers indexés, commit/push explicites. Reprendre les journaux 7–11 originaux dès disponibilité.
 - Prochaine action : R01 / G01 théorie et exercices synthétiques ; données RSNA réelles uniquement après preuve des droits. Audit labels, mapping, groupes, codecs et plan A/B/C avant entraînement. Aucun niveau limited_demo ou complete_mvp atteint.
+
+
+<!-- academic_local_real_v1_success -->
+### R01 — Gold réel académique local (exécution 2026-12-08)
+La commande `prepare` a produit le profil `academic_local_real_v1` après vérification des déclarations locales, des manifestes et du prétraitement, puis un smoke test réel Train/Validation (RSNA et CheXpert, échantillon de chaque source et un batch par split). Train : 17 882 ; validation : 3 831 ; tests réservés : 3 831 internes et 131 externes. `training_ready: true` pour ce profil local uniquement ; pas de release canonique, pas de nouveau parcours exhaustif, pas de modèle entraîné, pas de résultat externe. Les 5 429 batches précédemment contrôlés appartenaient au pipeline candidat. Le code est à synchroniser ; les fichiers privés restent locaux. Prochaine action : entraînement expérimental M2 dans son environnement autorisé.

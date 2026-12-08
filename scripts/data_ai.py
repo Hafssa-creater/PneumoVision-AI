@@ -1,5 +1,5 @@
 """Stable Data–AI entry point: explicit synthetic or authorized canonical mode.
-Candidate Gold is metadata only and is never accepted as a training view.
+Candidate Gold is metadata only; the explicit academic profile has its own verified local release.
 """
 import argparse
 import hashlib
@@ -21,12 +21,17 @@ CANDIDATE_HASHES = {'train_candidate.parquet': '173dac65802b288fb59c5ec7ef3563c5
                     'val_candidate.parquet': 'fbcecdbad96831a6a28b2ef3c513f3eceea413ebd1eda07c4ada5b90432b25b2'}
 
 
-def build_loaders(*, mode, release_dir=None, batch_size=4, **real):
+def build_loaders(*, mode, release_dir=None, batch_size=4, profile=None, **real):
     """Return {'train': DataLoader, 'val': DataLoader} yielding (X,y,metadata).
     No automatic fallback, no test split and no candidate-mode training.
     """
     if type(batch_size) is not int or batch_size != 4:
         raise ValueError('Current Data–AI profile requires batch_size=4')
+    if profile is not None:
+        if mode != 'real' or profile != 'academic_local_real_v1' or release_dir is not None or not set(real) <= {'data_root','preprocess_path'}:
+            raise ValueError('Invalid academic local profile arguments')
+        from scripts.academic_local_real import build_loaders as local_loaders
+        return local_loaders(batch_size=batch_size, **real)
     if mode == 'synthetic':
         if real:
             raise ValueError('Synthetic mode does not accept real-data arguments')

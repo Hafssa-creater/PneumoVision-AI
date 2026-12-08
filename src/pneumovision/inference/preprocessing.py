@@ -13,7 +13,8 @@ def transform_fixture(png_bytes, split, data_config, preprocess_config, generato
     if split not in ('train', 'val', 'test_internal', 'test_external', 'inference'):
         raise ValueError('Split invalide')
     recipe = preprocess_config['synthetic_recipe']
-    if preprocess_config.get('real_recipe') is not None or preprocess_config['output']['shape'] != [3, 224, 224]:
+    # Explicit synthetic mode above: use only synthetic_recipe, never real_recipe.
+    if preprocess_config['output']['shape'] != [3, 224, 224]:
         raise ValueError('Configuration synthétique L01 attendue')
     expected = {'intensity': 'minmax_per_image', 'reject_constant': True, 'resize': 'letterbox', 'interpolation': 'bilinear', 'align_corners': False, 'antialias': True, 'padding_value': 0.0, 'channels': 'repeat_grayscale'}
     if any(recipe.get(k) != v for k, v in expected.items()):

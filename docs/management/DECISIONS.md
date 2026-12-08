@@ -164,3 +164,8 @@ Les 38 décisions historiques restent conservées. Les validations documentaires
 - Budget 0 DH / 100 Go et enveloppes historiques maintenus ; attribution du cache et de Docker à vérifier. Ne pas purger globalement.
 
 Aucune nouvelle décision numérotée ratifiée. Accord individuel de l'équipe, plan scientifique final, droits RSNA et promotion de release restent à établir.
+
+
+<!-- academic_local_real_v1_success -->
+### AV-DATA-IA-LOCAL-02 — Profil réel académique local
+Profil approuvé explicitement par la porteuse. Pour le périmètre local uniquement : déclaration de droits par opérateur et machine, revue des dépendances, intégrité SHA-256, recette et allocation existantes conservées. Pas de signature indépendante pour ce profil. Les gardes canoniques restent inchangées ; séparation logique des tests. Voir `docs/contracts/AV_DATA_IA_LOCAL_02.md`. Aucune autorisation de diffusion ou promotion clinique.
