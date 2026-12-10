@@ -1,4 +1,4 @@
-"""Academic local Plan A training view. No canonical promotion or test loader."""
+"""Academic local Plan A: training view and separate final evaluation view."""
 import argparse
 from collections import Counter, defaultdict
 from datetime import date
@@ -179,6 +179,9 @@ class LocalDataset(Dataset):
     def __len__(self): return len(self.rows)
 
     def __getitem__(self,i):
+        return self._sample(i)
+
+    def _sample(self,i):
         from pneumovision.data.dataset import METADATA_KEYS
         from pneumovision.data.plan_a_builder import local
         from pneumovision.data.validate import audit_pixels
@@ -195,9 +198,18 @@ class LocalDataset(Dataset):
             raw=self.cache[r['image_id']]
             need(hashlib.sha256(raw).hexdigest()==r['source_sha256'],'chexpert_identity')
             a=decode_chexpert_bytes(raw)
+        elif r['source']=='vinbigdata' and self.split=='test_external':
+            from pneumovision.data.plan_a_external import decode_external_v2
+            p=local(self.root,r['image_path'])
+            need(p.stat().st_size==r['file_size_bytes'] and 0<r['file_size_bytes']<=128*1024**2,'vinbigdata_size')
+            raw=p.read_bytes()
+            need(hashlib.sha256(raw).hexdigest()==r['source_sha256'],'vinbigdata_identity')
+            a,fields=decode_external_v2(raw)
         else: raise ValueError('source_not_allowed')
-        need(audit_pixels(a)['pixel_hash']==r['pixel_hash'] and tuple(a.shape[:2])==(r['height'],r['width']),'pixel_identity')
-        x,_=transform_candidate_pixels(a,split=self.split,generator=self.generator if self.split=='train' else None)
+        # VinBigData V2 returns polarity-corrected pixels and a RAW pixel hash.
+        pixel_hash=fields['pixel_hash'] if r['source']=='vinbigdata' else audit_pixels(a)['pixel_hash']
+        need(pixel_hash==r['pixel_hash'] and tuple(a.shape[:2])==(r['height'],r['width']),'pixel_identity')
+        x,_=transform_candidate_pixels(a,split='train' if self.split=='train' else 'val',generator=self.generator if self.split=='train' else None)
         need(x.shape==(3,224,224) and x.dtype==torch.float32 and bool(torch.isfinite(x).all()),'tensor_contract')
         return x,torch.tensor(r['harmonized_label'],dtype=torch.long),{k:r[k] for k in METADATA_KEYS}
 
@@ -260,11 +272,8 @@ def prepare(root, preprocess_path):
         if tmp.exists(): shutil.rmtree(tmp)
 
 
-def build_loaders(*, data_root=None, preprocess_path=None, batch_size=4):
+def read_train_val_rows(root, config):
     import pyarrow.parquet as pq
-    need(type(batch_size) is int and batch_size==4,'batch_size_4_required')
-    root=Path(data_root or os.environ.get('DATA_ROOT',ROOT/'data')).resolve()
-    config=Path(preprocess_path or ROOT/'configs/preprocess.yaml')
     check_rights(root); cfg_sha=recipe_check(config)
     from pneumovision.data.plan_a_builder import local
     r=read_json(local(root,'gold/'+PROFILE+'/release.json'))
@@ -273,7 +282,176 @@ def build_loaders(*, data_root=None, preprocess_path=None, batch_size=4):
     for s in COUNTS:
         p=local(root,'gold/'+PROFILE+'/'+s+'.parquet'); need(sha(p)==r['output_sha256'][p.name],'manifest_identity')
         rows[s]=pq.read_table(p).to_pylist()
-    return make_loaders(root,rows)
+    validate_rows(rows)
+    return rows
+
+
+def build_loaders(*, data_root=None, preprocess_path=None, batch_size=4):
+    need(type(batch_size) is int and batch_size==4,'batch_size_4_required')
+    root=Path(data_root or os.environ.get('DATA_ROOT',ROOT/'data')).resolve()
+    config=Path(preprocess_path or ROOT/'configs/preprocess.yaml')
+    return make_loaders(root,read_train_val_rows(root,config))
+
+
+# Additive local evaluation profile; no change to the training release.
+EVAL_PROFILE = PROFILE + '_evaluation'
+TEST_COUNTS = {'test_internal':3831, 'test_external':131}
+TEST_CLASS_COUNTS = {'test_internal':dict(CLASS_COUNTS['val']),
+                     'test_external':{'vinbigdata:0':10,'vinbigdata:1':61,'vinbigdata:2':60}}
+EXTERNAL_PLAN_SHA = '970213500aeb189626cd5820bdd7733e2b891847ebb76d5d2b5f184a30175740'
+EXTERNAL_QC_SHA = '140ec3c352d76ac9e508f57779e5e3a9b13a1751004147f921a41765c7068569'
+TEST_VERSIONS = dict(VERSIONS)  # Same allocation and pixel transform as development.
+
+
+def validate_test_rows(tests, dev):
+    """Check scope, counts, identities and disjointness from existing Train/Val."""
+    need(set(tests)==set(TEST_COUNTS),'only_test_splits')
+    validate_rows(dev)
+    keys=('image_id','source_sha256','pixel_hash')
+    seen={k:{r[k] for items in dev.values() for r in items} for k in keys}
+    locators={(r['source'],r['image_path'],r['container_row']) for items in dev.values() for r in items}
+    for split,items in tests.items():
+        need(len(items)==TEST_COUNTS[split],'test_count')
+        need(Counter(r['source']+':'+str(r['harmonized_label']) for r in items)==TEST_CLASS_COUNTS[split],'test_class_counts')
+        sources=('rsna','chexpert') if split=='test_internal' else ('vinbigdata',)
+        for r in items:
+            need(r['split']==split and r['source'] in sources and type(r['harmonized_label']) is int and r['harmonized_label'] in range(3),'test_row_scope')
+            need(all(r.get(k)==v for k,v in TEST_VERSIONS.items()),'test_row_version')
+            for k in keys:
+                v=r[k]
+                need(isinstance(v,str) and bool(v),'test_identity')
+                if k!='image_id': need(len(v)==64 and all(c in '0123456789abcdef' for c in v),'test_digest')
+                need(v not in seen[k],'test_overlap'); seen[k].add(v)
+            need(all(type(r[k]) is int and 0<r[k]<=4096 for k in ('height','width')),'test_dimensions')
+            need(isinstance(r['image_path'],str) and bool(r['image_path']),'test_path')
+            if r['source']=='chexpert':
+                need(type(r['container_row']) is int and r['container_row']>=0 and r['file_size_bytes'] is None,'test_chexpert_locator')
+            else:
+                need(r['container_row'] is None and type(r['file_size_bytes']) is int and r['file_size_bytes']>0,'test_file_locator')
+            loc=(r['source'],r['image_path'],r['container_row']); need(loc not in locators,'test_locator_overlap'); locators.add(loc)
+
+
+def selected_test_rows(root, dev):
+    """Recover the *fixed* test rows by joining each allocation to its original Silver."""
+    import pyarrow.parquet as pq
+    from scripts.check_plan_a_final_local import SPECS, eligible, label
+    from scripts.materialize_gold_local import validate_receipts
+    from pneumovision.data.plan_a_builder import local
+    # Bind persisted Train/Val to the same trusted allocation, not just their receipt.
+    need(dev==selected_rows(root),'development_binding')
+    base=BASE+'gold_candidate_plan_v1/'
+    receipt=read_json(local(root,base+'candidate_plan_receipt.json'))
+    validate_receipts(receipt,read_json(local(root,base+'batch_qc_receipt.json')))
+    plans={}
+    for split,name,digest in [('test_internal','internal_candidate_plan.parquet',PLAN_SHA),('test_external','external_candidate_plan.parquet',EXTERNAL_PLAN_SHA)]:
+        path=local(root,base+name)
+        need(sha(path)==digest==receipt['output_sha256'][name],'test_plan_identity')
+        plans[split]=pq.read_table(path,filters=[('candidate_partition','=',split)]).to_pylist()
+    result={s:[] for s in TEST_COUNTS}
+    for src in ('rsna','chexpert','vinbigdata'):
+        rel,digest,n,_,_=SPECS[src]
+        p=local(root,BASE+rel)
+        need(sha(p)==digest==receipt['input_sha256'][src]['silver_sha256'],'test_silver_identity')
+        qc=local(root,BASE+'pixel_delivery_qc_v1/'+src+'.json')
+        expected=EXTERNAL_QC_SHA if src=='vinbigdata' else QC_SHA[src]
+        need(sha(qc)==expected==receipt['input_sha256'][src]['qc_sha256'],'test_qc_identity')
+        rows=pq.read_table(p).to_pylist(); need(len(rows)==n,'test_silver_count')
+        split='test_external' if src=='vinbigdata' else 'test_internal'
+        for q in plans[split]:
+            if q['source']!=src: continue
+            i=q['silver_row_index']; need(type(i) is int and 0<=i<n,'test_row_index')
+            r=rows[i]; y=label(r,src)
+            need(r['source']==src and r['image_id']==q['image_id'] and eligible(r,src) and q['scientific_candidate'] is True and q['operational_admission'] is False and q['candidate_label']==y and type(y) is int and y in range(3),'test_row_binding')
+            row={k:r[k] for k in ('image_id','source','source_sha256','pixel_hash','height','width')}
+            row.update(TEST_VERSIONS,split=split,harmonized_label=y,
+                       image_path=r['private_container_path'] if src=='chexpert' else r['image_path'],
+                       container_row=r['container_row'] if src=='chexpert' else None,
+                       file_size_bytes=None if src=='chexpert' else r['file_size_bytes'])
+            result[split].append(row)
+    validate_test_rows(result,dev)
+    return result
+
+
+class EvaluationDataset(LocalDataset):
+    """Separate deterministic dataset; the normal LocalDataset still rejects tests."""
+    def __init__(self,root,rows,split,cache):
+        sources={'test_internal':('rsna','chexpert'),'test_external':('vinbigdata',)}
+        need(split in sources and all(r['split']==split and r['source'] in sources[split] for r in rows),'only_test_splits')
+        self.root=root; self.rows=rows; self.split=split; self.cache=cache
+
+
+def prepare_tests(root, config, *, confirm_authorized_metadata=False):
+    """Private metadata only. No test pixels, no model, no metrics."""
+    if confirm_authorized_metadata is not True: raise PermissionError('confirm_authorized_test_metadata_required')
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    cfg=recipe_check(config); dev=read_train_val_rows(root,config)
+    rows=selected_test_rows(root,dev)
+    parent=root/'gold'; need(parent.resolve()==parent,'gold_path_redirected')
+    dest=parent/EVAL_PROFILE; need(not dest.exists(),'test_release_exists')
+    tmp=Path(tempfile.mkdtemp(prefix='.academic_eval_',dir=parent))
+    try:
+        hashes={}
+        for split,items in rows.items():
+            name=split+'.parquet'; table=pa.Table.from_pylist(items)
+            pq.write_table(table,tmp/name,compression='zstd')
+            need(pq.read_table(tmp/name).equals(table),'test_manifest_readback')
+            hashes[name]=sha(tmp/name)
+        check_rights(root); need(recipe_check(config)==cfg,'config_changed')
+        report={'profile':EVAL_PROFILE,'status':'local_test_manifests_prepared','plan_target':'A','seed':42,
+                'internal_plan_sha256':PLAN_SHA,'external_plan_sha256':EXTERNAL_PLAN_SHA,'preprocess_config_sha256':cfg,
+                'versions':TEST_VERSIONS,'split_counts':TEST_COUNTS,'output_sha256':hashes,
+                'test_pixels_checked':False,'external_evaluation':False,'canonical_gold_written':False,
+                'cross_source_patient_independence_verified':False,'external_evaluation_unit':'image'}
+        write_json(tmp/'release.json',report)
+        need(not dest.exists(),'test_release_exists'); tmp.rename(dest)
+        return report
+    finally:
+        if tmp.exists(): shutil.rmtree(tmp)
+
+
+def build_test_loaders(*, data_root=None, preprocess_path=None, batch_size=4, confirm_final_evaluation=False):
+    """Evaluator only, AFTER freeze. Confirmation includes actual evaluation rights for all sources.
+    Logical separation only; not an ACL or a canonical evaluation authorization.
+    """
+    if confirm_final_evaluation is not True: raise PermissionError('confirm_final_evaluation_required')
+    need(type(batch_size) is int and batch_size==4,'batch_size_4_required')
+    import pyarrow.parquet as pq
+    from pneumovision.data.plan_a_builder import local
+    root=Path(data_root or os.environ.get('DATA_ROOT',ROOT/'data')).resolve()
+    config=Path(preprocess_path or ROOT/'configs/preprocess.yaml')
+    cfg=recipe_check(config); dev=read_train_val_rows(root,config)
+    receipt=read_json(local(root,'gold/'+EVAL_PROFILE+'/release.json'))
+    need(receipt.get('profile')==EVAL_PROFILE and receipt.get('status')=='local_test_manifests_prepared' and receipt.get('plan_target')=='A' and receipt.get('seed')==42 and receipt.get('internal_plan_sha256')==PLAN_SHA and receipt.get('external_plan_sha256')==EXTERNAL_PLAN_SHA and receipt.get('versions')==TEST_VERSIONS and receipt.get('split_counts')==TEST_COUNTS and receipt.get('preprocess_config_sha256')==cfg and receipt.get('canonical_gold_written') is False,'test_release_identity')
+    rows={}
+    for split in TEST_COUNTS:
+        p=local(root,'gold/'+EVAL_PROFILE+'/'+split+'.parquet')
+        need(sha(p)==receipt['output_sha256'][p.name],'test_manifest_identity')
+        rows[split]=pq.read_table(p).to_pylist()
+    validate_test_rows(rows,dev)
+    need(rows==selected_test_rows(root,dev),'test_allocation_binding')
+    check_rights(root)
+    cache=chexpert_cache(root,rows['test_internal'])
+    return {s:DataLoader(EvaluationDataset(root,rows[s],s,cache if s=='test_internal' else {}),batch_size=4,shuffle=False,num_workers=0,drop_last=False) for s in TEST_COUNTS}
+
+
+def smoke_tests(loaders):
+    """Sample one image per source plus one batch per split. No model evaluation."""
+    from pneumovision.data.dataset import METADATA_KEYS
+    from scripts.verify_data_delivery import tensor_check
+    report={}
+    with torch.no_grad():
+        for split,loader in loaders.items():
+            ds=loader.dataset; sources=sorted({r['source'] for r in ds.rows})
+            for src in sources:
+                i=next(i for i,r in enumerate(ds.rows) if r['source']==src)
+                x,y,m=ds[i]; tensor_check(x)
+                need(y.ndim==0 and y.dtype==torch.long and int(y) in range(3) and m['source']==src and m['split']==split,'test_sample_contract')
+            x,y,m=next(iter(loader)); tensor_check(x,batch=True)
+            need(y.shape==(x.shape[0],) and y.dtype==torch.long and bool(((y>=0)&(y<3)).all()) and set(m)==set(METADATA_KEYS) and all(v==split for v in m['split']),'test_batch_contract')
+            report[split]={'images':len(ds),'batches':len(loader),'shape':list(x.shape),'sources_checked':sources}
+    return {'status':'local_test_loader_smoke_pass','loaders':report,'full_test_epoch_validated':False,'external_evaluation':False}
+
 
 
 def record(root, preprocess_path):
@@ -301,9 +479,11 @@ def record(root, preprocess_path):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('action',choices=('init-rights','prepare','check','record'))
+    p.add_argument('action',choices=('init-rights','prepare','check','record','prepare-tests','check-tests'))
     p.add_argument('--data-root',default=os.environ.get('DATA_ROOT',str(ROOT/'data')))
     p.add_argument('--preprocess',default=str(ROOT/'configs/preprocess.yaml'))
+    p.add_argument('--confirm-authorized-test-metadata',action='store_true')
+    p.add_argument('--confirm-final-evaluation',action='store_true')
     a=p.parse_args(); root=Path(a.data_root).resolve()
     try:
         if a.action=='init-rights':
@@ -316,6 +496,10 @@ def main():
         if a.action=='prepare': report=prepare(root,Path(a.preprocess))
         elif a.action=='record':
             report=record(root,Path(a.preprocess))
+        elif a.action=='prepare-tests':
+            report=prepare_tests(root,Path(a.preprocess),confirm_authorized_metadata=a.confirm_authorized_test_metadata)
+        elif a.action=='check-tests':
+            report=smoke_tests(build_test_loaders(data_root=root,preprocess_path=a.preprocess,confirm_final_evaluation=a.confirm_final_evaluation))
         else: report={'status':'local_real_train_val_smoke_pass','loaders':smoke(build_loaders(data_root=root,preprocess_path=a.preprocess)),'training_ready':True,'canonical_loader_validated':False}
         print(json.dumps(report,indent=2)); return 0
     except PermissionError as e:
