@@ -48,6 +48,13 @@ def build_loaders(*, mode, release_dir=None, batch_size=4, profile=None, **real)
     return real_loaders(batch_size=batch_size, **real)
 
 
+def build_test_loaders(*, data_root=None, preprocess_path=None, batch_size=4, confirm_final_evaluation=False):
+    """Explicit final evaluation entry point, separate from build_loaders()."""
+    from scripts.academic_local_real import build_test_loaders as evaluate
+    return evaluate(data_root=data_root,preprocess_path=preprocess_path,batch_size=batch_size,
+                    confirm_final_evaluation=confirm_final_evaluation)
+
+
 def describe_candidate(data_root):
     """Bind the already validated local Gold files by digest; no rows/pixels read."""
     root = Path(data_root).resolve()
