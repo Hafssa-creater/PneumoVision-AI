@@ -169,3 +169,19 @@ Aucune nouvelle décision numérotée ratifiée. Accord individuel de l'équipe,
 <!-- academic_local_real_v1_success -->
 ### AV-DATA-IA-LOCAL-02 — Profil réel académique local
 Profil approuvé explicitement par la porteuse. Pour le périmètre local uniquement : déclaration de droits par opérateur et machine, revue des dépendances, intégrité SHA-256, recette et allocation existantes conservées. Pas de signature indépendante pour ce profil. Les gardes canoniques restent inchangées ; séparation logique des tests. Voir `docs/contracts/AV_DATA_IA_LOCAL_02.md`. Aucune autorisation de diffusion ou promotion clinique.
+
+## R02-LOCAL-BASELINE-01 — Protocole d'entraînement local
+
+La responsable confirme, après vérification avec l'équipe :
+
+- L'approbation de la stratégie multisource RSNA + CheXpert.
+- La vérification des droits d'entraînement local.
+- La protection effective des partitions de test pendant le développement.
+
+Le profil `academic_local_real_v1` est retenu pour les premières expériences.
+
+Le CNN baseline sera entraîné pendant cinq époques avec AdamW et CrossEntropy non pondérée. La sélection du meilleur checkpoint repose sur la Validation Loss minimale.
+
+La comparaison mono-source/multisource est reportée. Les partitions de test restent réservées à l'évaluation finale après gel des modèles.
+
+Les justificatifs d'autorisation et de contrôle d'accès sont conservés séparément dans l'espace privé autorisé.
