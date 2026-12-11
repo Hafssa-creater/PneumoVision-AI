@@ -1,0 +1,32 @@
+
+# Configuration de notre CNN baseline entraîné from scratch
+
+# Configuration du modèle
+model:
+  name: cnn_baseline       # Nom de notre architecture CNN
+  num_classes: 3           # Nombre de classes à prédire
+
+# Configuration des données
+data:
+  mode: real                         # Utilisation des données réelles
+  profile: academic_local_real_v1    # Profil préparé dans Data Engineering
+  batch_size: 4                      # Nombre d'images par batch
+
+# Hyperparamètres d'entraînement
+training:
+  seed: 42                 # Fixer l'aléatoire pour favoriser la reproductibilité
+  epochs: 5                # Nombre de parcours complets du dataset Train
+  learning_rate: 0.001     # Contrôle de l'amplitude des mises à jour des poids
+  weight_decay: 0.0001     # Régularisation pour limiter le surapprentissage
+  optimizer: AdamW         # Algorithme de mise à jour des poids
+  loss: cross_entropy      # Fonction de perte pour les trois classes exclusives
+  device: auto             # Utiliser le GPU si disponible, sinon le CPU
+
+# Critère de sélection du meilleur modèle
+selection:
+  metric: val_loss         # Erreur calculée sur les données de validation
+  direction: min          # Sélectionner le modèle ayant la plus faible erreur
+
+# Sauvegarde des résultats d'entraînement
+output:
+  directory: artifacts/runs   # Dossier des checkpoints et des résultats
