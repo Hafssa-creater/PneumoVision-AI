@@ -1,4 +1,4 @@
-
+﻿
 # Protocole d'evaluation finale de PneumoVision AI
 
 protocol:
@@ -6,8 +6,8 @@ protocol:
   status: pending
   approval_ref: null
   model_freeze_ref: R02-MODEL-FREEZE-01
-  reference_protocol: configs/evaluation.yaml 
-  
+  reference_protocol: configs/evaluation.yaml
+
 protocol:
   id: R02-EVALUATION-01
   status: pending
