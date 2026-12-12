@@ -9,7 +9,7 @@ Références normatives : `docs/contracts/api_contract.md` (V1.2), guides G11 à
 | Bloc | Fichiers | Rôle |
 |---|---|---|
 | G11 API | `backend/app/` | Les six routes du contrat, validation multipart, erreurs normalisées, orchestration du moteur |
-| G11 tests | `tests/api/` | 63 tests : routes, readiness, uploads, statuts XAI, transport sans perte, concurrence |
+| G11 tests | `tests/api/` | 75 tests : routes, readiness, uploads, statuts XAI, transport sans perte, concurrence, adaptateur du vrai modèle |
 | G12 viewer | `frontend/` | React + TypeScript + Tailwind, contrôle strict des réponses, viewer aligné pixel à pixel |
 | G14 Docker | `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`, `docker-compose*.yml` | Deux conteneurs non-root, proxy même origine, API non publiée |
 | Lock | `requirements/locks/linux-api-cpu.txt` | Dépendances API Linux figées avec empreintes SHA-256 |
@@ -23,6 +23,7 @@ Les six opérations : `GET /health`, `GET /ready`, `GET /api/v1/model-info`,
 |---|---|---|
 | Aucun modèle | défaut | `/ready` 503 `MODEL_UNAVAILABLE`, `/predict` 503, métriques `not_available` |
 | Release | `MODEL_RELEASE_DIR` | Contrôle des six fichiers et de `provenance.json`. Le brouillon `local-draft-1` (`release_approved=false`) reste 503. Une release approuvée reste 503 `CANONICAL_INTERFACE_PENDING` tant que le moteur M2 n'expose pas l'interface IA V1.2 (`load_engine`, `CanonicalDisplay`). |
+| Brouillon local R02 (vrai modèle) | `MODEL_DRAFT_DIR` + `MODEL_DRAFT_MANIFEST_SHA256` + `MODEL_TEAM_APPROVAL_REF` | DenseNet121 de M2 chargé par son chargeur (`load_local_draft` : six fichiers, empreintes, chargement strict). Accord d'équipe pour un usage **local** : `/ready` 200, niveau `limited_demo`, plan A, E4/E5 reportées. `/model-info` 503 (schéma brouillon ≠ release 1.1) et métriques non diffusées (`metrics_disclosure` non vérifié). |
 | Stub de développement | `PNEUMOVISION_DEV_MOCK=true` | Faux moteur **MOCK/FIXTURE** : scores factices dérivés d'une empreinte SHA-256, carte gaussienne synthétique, identités `toy-*`, aucune promotion, `/ready` reste 503, en-tête `X-PneumoVision-Dev-Mock: true` et bandeau dans l'interface. Interdit si `APP_ENV=release` : le service refuse de démarrer. |
 
 Le stub existe pour développer et démontrer l'API et le viewer pendant que la release réelle n'est
@@ -47,10 +48,29 @@ npm run dev        # http://localhost:5173
 
 Documentation OpenAPI interactive (développement uniquement) : http://127.0.0.1:8000/docs
 
+### Avec le vrai modèle (brouillon local approuvé par l'équipe)
+
+Le dossier `densenet121-finetuned-local-draft-01` (six fichiers, `model.pth` inclus) se place dans
+`artifacts/private/`, ignoré par Git. L'empreinte du manifeste est celle de `checksums.sha256`,
+confirmée par M2. Dépendances supplémentaires : `torch==2.14.0`, `torchvision==0.29.0` (CPU),
+`pandas`, `pyyaml`, puis `pip install --no-deps -e .` pour le paquet `pneumovision`.
+
+```powershell
+$env:MODEL_DRAFT_DIR = "$PWD\artifacts\private\densenet121-finetuned-local-draft-01"
+$env:MODEL_DRAFT_MANIFEST_SHA256 = "<empreinte SHA-256 de checksums.sha256>"
+$env:MODEL_TEAM_APPROVAL_REF = "Accord equipe PneumoVision du 12/12/2026"
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --workers 1
+```
+
+L'adaptateur `backend/app/services/local_engine.py` appelle uniquement le code M2 (décodeur,
+`prepare_local_pixels`, `LocalPredictor.predict_pixels`, Grad-CAM) ; il classe les refus en codes IA
+et produit l'image canonique (min-max puis `floor(255·v + 0,5)`, IA §7.1.2) à partir des mêmes
+pixels décodés. Les codes M2 `CAM_PARITY` et `CAM_COMPUTATION` deviennent `CAM_FAILED`.
+
 ## 4. Tests
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests/api -q    # backend : 63 tests
+.\.venv\Scripts\python.exe -m pytest tests/api -q    # backend : 75 tests
 cd frontend; npm test; npm run build                  # viewer : tests Vitest, typecheck, build
 ```
 
@@ -86,11 +106,11 @@ Interface : http://127.0.0.1:8080. Choix de sécurité :
 
 ## 7. Ce qui reste à valider avant une vraie release
 
-1. M2 : exposer l'interface IA V1.2 (`load_engine`, `decode_image`, `prepare_image` avec `CanonicalDisplay`,
+1. M2 : relire l'adaptateur `local_engine.py` (en particulier le rendu canonique) puis exposer l'interface IA V1.2 (`load_engine`, `decode_image`, `prepare_image` avec `CanonicalDisplay`,
    `predict`, `generate_gradcam`) et les codes d'erreur IA §9 (le prototype actuel renvoie `CAM_PARITY`,
    `CAM_COMPUTATION`, hors catalogue).
 2. Équipe : approuver la release G10, ses droits de diffusion et le mapping des classes.
 3. Mesurer puis approuver les bornes provisoires : 16 Mio par fichier, 40 Mio par réponse,
    2 requêtes admises, tolérance de somme des scores 1e-4.
-4. Ajouter torch au lock Linux quand le moteur réel est servi (le lock actuel couvre l'API seule).
+4. Ajouter torch, pandas et pyyaml au lock Linux pour servir le vrai modèle dans Docker (le lock actuel couvre l'API seule ; la démo du vrai modèle se lance en local).
 5. Analyseur JSON strict côté navigateur (détection des clés dupliquées), à revoir en G13.

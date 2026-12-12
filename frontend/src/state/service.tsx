@@ -34,12 +34,15 @@ export function ServiceProvider({ children }: { children: ReactNode }) {
         setReady(r.data);
         setReadyFailure(null);
         setDevMock((previous) => previous || r.devMock);
-        // Les metadonnees ne sont lues que pour une release prete (sinon 503 attendu).
+        // Les metadonnees ne sont lues que pour un service pret. Leur absence (503,
+        // par exemple pour un brouillon local) ne remet pas en cause la readiness.
         if (r.data.status === "ok") {
-          return api.modelInfo(signal).then((m) => setModelInfo(m.data));
+          api.modelInfo(signal)
+            .then((m) => setModelInfo(m.data))
+            .catch(() => setModelInfo(null));
+        } else {
+          setModelInfo(null);
         }
-        setModelInfo(null);
-        return undefined;
       })
       .catch((e: unknown) => {
         if (e instanceof ApiError && e.failure.kind === "aborted") return;

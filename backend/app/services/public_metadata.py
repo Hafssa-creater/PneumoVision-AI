@@ -52,9 +52,12 @@ def metrics_response(registry: Registry, request_id: str) -> MetricsResponse:
     if registry.ready.status == "ok" and registry.public_metrics is not None:
         return MetricsResponse(request_id=request_id, api_version=API_VERSION,
                                research_only=True, **registry.public_metrics)
-    reason = ("Aucune release promue : aucune métrique communicable."
-              if registry.mode != "dev_mock"
-              else "Mode MOCK/FIXTURE : aucune métrique réelle n'est disponible ni simulée.")
+    reasons = {
+        "dev_mock": "Mode MOCK/FIXTURE : aucune métrique réelle n'est disponible ni simulée.",
+        "local_draft": ("Brouillon local : la diffusion des métriques n'est pas autorisée "
+                        "(droit « metrics_disclosure » non vérifié)."),
+    }
+    reason = reasons.get(registry.mode, "Aucune release promue : aucune métrique communicable.")
     return MetricsResponse(
         request_id=request_id, api_version=API_VERSION, research_only=True,
         status="not_available", promotion_level=None, plan=None, deferred_experiments=[],
@@ -93,6 +96,8 @@ def examples_response(registry: Registry, request_id: str, *, max_examples: int,
         })
     if registry.mode == "dev_mock":
         warnings.append("MOCK/FIXTURE : exemples techniques synthétiques, sans valeur médicale.")
+    elif registry.mode == "local_draft":
+        warnings.append("Exemples synthétiques non médicaux : le résultat du modèle sur ces motifs n'a aucun sens clinique.")
     return ExamplesResponse(
         request_id=request_id, api_version=API_VERSION, research_only=True,
         status="available", count=len(items), items=items, reason=None, warnings=warnings,

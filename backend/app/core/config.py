@@ -41,6 +41,12 @@ class Settings:
     app_env: str = "development"
     dev_mock: bool = False
     model_release_dir: Path | None = None
+    # Brouillon local R02 approuve par l'equipe (usage local uniquement).
+    model_draft_dir: Path | None = None
+    model_draft_manifest_sha256: str | None = None
+    model_team_approval_ref: str | None = None
+    model_plan: str = "A"
+    model_deferred_experiments: tuple[str, ...] = ("E4", "E5")
     enable_docs: bool | None = None  # None : actif seulement en developpement
     cors_allow_origins: tuple[str, ...] = ()
     # Transport HTTP (API §6.1) — provisoire, a approuver.
@@ -58,6 +64,18 @@ class Settings:
         if self.app_env == "release" and self.dev_mock:
             # API §9.3 : refus de demarrage d'une release avec le stub actif.
             raise ConfigError("PNEUMOVISION_DEV_MOCK=true est interdit lorsque APP_ENV=release")
+        if self.model_draft_dir is not None:
+            if self.dev_mock:
+                raise ConfigError("Le stub et le modele reel ne peuvent pas etre actifs ensemble")
+            sha = self.model_draft_manifest_sha256 or ""
+            if len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
+                raise ConfigError("MODEL_DRAFT_MANIFEST_SHA256 : empreinte SHA-256 (64 hex) requise")
+            if not (self.model_team_approval_ref or "").strip():
+                raise ConfigError("MODEL_TEAM_APPROVAL_REF : reference de l'accord d'equipe requise")
+            if self.model_plan not in ("A", "B", "C"):
+                raise ConfigError("MODEL_PLAN doit valoir A, B ou C")
+            if any(e not in ("E1", "E2", "E3", "E4", "E5") for e in self.model_deferred_experiments):
+                raise ConfigError("MODEL_DEFERRED_EXPERIMENTS : valeurs E1 a E5")
         for origin in self.cors_allow_origins:
             if origin == "*" or not origin.startswith(("http://", "https://")):
                 raise ConfigError("CORS : origines exactes uniquement, jamais '*'")
@@ -77,10 +95,17 @@ def load_settings(environ: dict[str, str] | None = None) -> Settings:
     app_env = env.get("APP_ENV", "development") or "development"
     release_dir = env.get("MODEL_RELEASE_DIR") or None
     origins = tuple(o.strip() for o in env.get("CORS_ALLOW_ORIGINS", "").split(",") if o.strip())
+    draft_dir = env.get("MODEL_DRAFT_DIR") or None
+    deferred = tuple(e.strip() for e in env.get("MODEL_DEFERRED_EXPERIMENTS", "E4,E5").split(",") if e.strip())
     return Settings(
         app_env=app_env,
         dev_mock=_parse_bool("PNEUMOVISION_DEV_MOCK", env.get("PNEUMOVISION_DEV_MOCK"), False),
         model_release_dir=Path(release_dir) if release_dir else None,
+        model_draft_dir=Path(draft_dir) if draft_dir else None,
+        model_draft_manifest_sha256=(env.get("MODEL_DRAFT_MANIFEST_SHA256") or "").strip().lower() or None,
+        model_team_approval_ref=env.get("MODEL_TEAM_APPROVAL_REF") or None,
+        model_plan=env.get("MODEL_PLAN", "A") or "A",
+        model_deferred_experiments=deferred,
         enable_docs=(_parse_bool("ENABLE_API_DOCS", env["ENABLE_API_DOCS"], False)
                      if env.get("ENABLE_API_DOCS") else None),
         cors_allow_origins=origins,

@@ -83,6 +83,33 @@ def _synthetic_pattern(height: int, width: int, variant: int) -> np.ndarray:
     return np.asarray(image)
 
 
+def synthetic_examples(*, include_xai_fixture: bool) -> list[dict]:
+    """Catalogue d'images synthetiques non medicales generees par le projet."""
+    items = [
+        {
+            "example_id": "fixture-portrait-png",
+            "title": "Motif synthétique portrait (PNG)",
+            "format": "png",
+            "content": _png_bytes(_synthetic_pattern(320, 256, 0)),
+        },
+        {
+            "example_id": "fixture-paysage-jpeg",
+            "title": "Motif synthétique paysage (JPEG)",
+            "format": "jpeg",
+            "content": _jpeg_bytes(_synthetic_pattern(240, 360, 1)),
+        },
+    ]
+    if include_xai_fixture:
+        # Declencheur du stub uniquement : avec un vrai modele il n'aurait pas de sens.
+        items.append({
+            "example_id": "fixture-xai-indisponible",
+            "title": "Fixture « Grad-CAM indisponible » (CAM_CONSTANT simulé)",
+            "format": "png",
+            "content": _png_bytes(_synthetic_pattern(256, 256, 2)),
+        })
+    return items
+
+
 class SyntheticDevEngine:
     """Faux moteur technique : meme interface que IA V1.2 §7, aucune science."""
 
@@ -96,26 +123,7 @@ class SyntheticDevEngine:
     )
 
     def __init__(self) -> None:
-        self.examples = [
-            {
-                "example_id": "fixture-portrait-png",
-                "title": "Motif synthétique portrait (PNG)",
-                "format": "png",
-                "content": _png_bytes(_synthetic_pattern(320, 256, 0)),
-            },
-            {
-                "example_id": "fixture-paysage-jpeg",
-                "title": "Motif synthétique paysage (JPEG)",
-                "format": "jpeg",
-                "content": _jpeg_bytes(_synthetic_pattern(240, 360, 1)),
-            },
-            {
-                "example_id": "fixture-xai-indisponible",
-                "title": "Fixture « Grad-CAM indisponible » (CAM_CONSTANT simulé)",
-                "format": "png",
-                "content": _png_bytes(_synthetic_pattern(256, 256, 2)),
-            },
-        ]
+        self.examples = synthetic_examples(include_xai_fixture=True)
         self._cam_unavailable_digest = hashlib.sha256(self.examples[2]["content"]).hexdigest()
 
     # -- identite et instantane -------------------------------------------------

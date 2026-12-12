@@ -104,9 +104,47 @@ def _inspect_release_dir(release_dir: Path) -> ReadyState:
     return _not_ready("CANONICAL_INTERFACE_PENDING")
 
 
+def local_draft_registry(engine, approval, admission: threading.BoundedSemaphore,
+                         examples: list[dict] | None = None) -> Registry:
+    """Brouillon R02 verifie par le chargeur M2 et approuve par l'equipe pour un usage local."""
+    from .local_engine import draft_snapshot
+
+    snapshot = draft_snapshot(engine, approval)
+    return Registry(
+        mode="local_draft",
+        ready=ReadyState(
+            status="ok", model_loaded=True, release_verified=True,
+            prediction_available=True, gradcam_available=True,
+            examples_available=bool(examples), model_version=snapshot.model_version,
+            promotion_level=snapshot.promotion_level, reason_code=None,
+        ),
+        snapshot=snapshot,
+        engine=engine,
+        examples=examples or [],
+        admission=admission,
+    )
+
+
 def build_registry(settings: Settings) -> Registry:
     """Initialiser le registre autorise (appele une seule fois par processus)."""
     admission = threading.BoundedSemaphore(settings.max_inflight_predictions)
+    if settings.model_draft_dir is not None:
+        from .dev_mock import synthetic_examples
+        from .local_engine import DraftApproval, load_local_draft_engine
+
+        try:
+            engine, _ = load_local_draft_engine(settings.model_draft_dir,
+                                                settings.model_draft_manifest_sha256)
+        except Exception as exc:  # chargeur M2 : refus = service non pret, jamais de repli
+            logger.error("brouillon refuse par le chargeur M2 : %s", type(exc).__name__)
+            return Registry(mode="local_draft", ready=_not_ready("MODEL_UNAVAILABLE"),
+                            admission=admission)
+        approval = DraftApproval(plan=settings.model_plan,
+                                 deferred_experiments=settings.model_deferred_experiments,
+                                 approval_ref=settings.model_team_approval_ref or "")
+        logger.warning("MODELE REEL ACTIF : brouillon local %s, accord d'equipe : %s",
+                       engine.model_version, approval.approval_ref)
+        return local_draft_registry(engine, approval, admission, synthetic_examples(include_xai_fixture=False))
     if settings.dev_mock:
         from .dev_mock import SyntheticDevEngine  # import local : absent du chemin release
 
