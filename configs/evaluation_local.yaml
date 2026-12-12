@@ -1,0 +1,127 @@
+
+# Protocole d'evaluation finale de PneumoVision AI
+
+protocol:
+  id: R02-EVALUATION-01
+  status: pending
+  approval_ref: null
+  model_freeze_ref: R02-MODEL-FREEZE-01
+  reference_protocol: configs/evaluation.yaml 
+  
+protocol:
+  id: R02-EVALUATION-01
+  status: pending
+  approval_ref: null
+  model_freeze_ref: R02-MODEL-FREEZE-01
+
+# Donnees et pretraitement
+data:
+  profile: academic_local_real_v1
+  batch_size: 4
+  preprocess_config: configs/preprocess.yaml
+
+  splits:
+    - val
+    - test_internal
+    - test_external
+
+# Ordre des classes a respecter
+classes:
+  order: [0, 1, 2]
+
+  names:
+    0: "Absence d'anomalie annotee"
+    1: "Opacite pulmonaire cible"
+    2: "Autres anomalies annotees"
+
+# Checkpoints geles avant evaluation
+models:
+
+  baseline:
+    architecture: cnn_baseline
+    epoch: 5
+    checkpoint: artifacts/runs/cnn_baseline_20261212_000027_171773/best.pt
+    sha256: "2b009f0502b8a5ae5057b3703336457649bf82ec4cda294199f2db13ed2014ca"
+
+  transfer_learning:
+    architecture: densenet121
+    phase: feature_extraction
+    epoch: 4
+    checkpoint: artifacts/runs/densenet121_20261212_014232_888196/best.pt
+    sha256: "a36c9536fc904326fd940442c02b62d08410fb9ac63fc9bc9f9f6e8f1985d822"
+
+  fine_tuning:
+    architecture: densenet121
+    phase: fine_tuning
+    epoch: 2
+    checkpoint: artifacts/runs/densenet121_finetuned_20261212_092102_523752/best.pt
+    sha256: "a87418059a05cd2a7206d0c2112b2bb21869282b6a3c50f7e70366744b63f517"
+
+# Selection realisee uniquement sur Validation
+selection:
+  split: val
+  metric: val_loss
+  direction: min
+  selected_model: fine_tuning
+  allow_test_selection: false
+
+# Transformation des logits en scores
+scoring:
+  method: softmax
+  prediction: argmax
+  calibration: null
+  abstention: null
+
+# Metriques a calculer
+metrics:
+  global:
+    - accuracy
+    - macro_f1
+    - roc_auc_ovr_macro
+    - confusion_matrix
+
+  per_class:
+    - support
+    - precision
+    - recall
+    - specificity
+    - f1
+    - roc_auc_ovr
+
+  roc_strategy: one_vs_rest
+  macro_policy: strict
+  undefined_value: null
+  confusion_matrix_orientation: true_rows_predicted_columns
+
+  # Resultats globaux et par source
+  scopes:
+    - aggregate
+    - by_source
+
+# Figures d'evaluation
+figures:
+  confusion_matrix: true
+  normalized_confusion_matrix: true
+  roc_curves: true
+  per_class_metrics: true
+  model_comparison: true
+  dpi: 300
+
+# Conditions d'execution
+execution:
+  device: cpu
+  shuffle: false
+  drop_last: false
+  gradients_enabled: false
+  strict_checkpoint_loading: true
+  verify_checkpoint_hash: true
+  require_final_evaluation_approval: true
+  allow_training: false
+  allow_weight_download: false
+
+# Resultats prives
+output:
+  directory: artifacts/evaluation
+  save_aggregate_metrics: true
+  save_figures: true
+  save_individual_predictions: false

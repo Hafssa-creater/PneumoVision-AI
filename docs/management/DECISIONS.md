@@ -225,3 +225,43 @@ Les partitions de test restent isolées pendant le développement.
 - Prétraitement et partitions identiques aux expériences précédentes.
 
 Les partitions de test restent isolées. La sélection du modèle final repose uniquement sur les résultats de Validation.
+
+## R02-MODEL-FREEZE-01 — Gel des modèles
+
+Date : 12 décembre 2026.
+
+Les trois expériences d'entraînement sont terminées. Les checkpoints sont sélectionnés selon la Validation Loss minimale.
+
+### E1 — CNN baseline
+
+- Époque retenue : 5.
+- Validation Loss : 0.811286.
+- Accuracy : 62.05 %.
+- Macro-F1 : 57.83 %.
+- SHA-256 : `2b009f0502b8a5ae5057b3703336457649bf82ec4cda294199f2db13ed2014ca`.
+
+### E2 — DenseNet121 Transfer Learning
+
+- Époque retenue : 4.
+- Validation Loss : 0.736757.
+- Accuracy : 66.54 %.
+- Macro-F1 : 66.00 %.
+- SHA-256 : `a36c9536fc904326fd940442c02b62d08410fb9ac63fc9bc9f9f6e8f1985d822`.
+
+### E3 — DenseNet121 Fine-tuning
+
+- Époque retenue : 2.
+- Validation Loss : 0.664766.
+- Accuracy : 69.28 %.
+- Macro-F1 : 67.92 %.
+- SHA-256 : `a87418059a05cd2a7206d0c2112b2bb21869282b6a3c50f7e70366744b63f517`.
+
+### Décision
+
+DenseNet121 Fine-tuned est retenu comme candidat principal selon le critère de Validation Loss minimale.
+
+Le Recall de la classe 1 est toutefois inférieur à celui du Transfer Learning (53.25 % contre 61.63 %). Cette limite devra être documentée.
+
+Les trois checkpoints sont gelés pour l'évaluation comparative finale. Aucun ajustement des poids ou des hyperparamètres ne sera effectué à partir des résultats de Test.
+
+Les checkpoints restent stockés dans l'espace privé local. L'accès aux partitions de Test reste conditionné à la validation du protocole d'évaluation.
