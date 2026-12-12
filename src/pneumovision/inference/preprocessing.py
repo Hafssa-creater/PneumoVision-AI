@@ -78,3 +78,182 @@ def decode_rsna_candidate(path):
     if array.shape != (int(ds.Rows), int(ds.Columns)) or array.dtype.kind not in 'ui':
         raise ValueError('Pixels hors profil candidat')
     return array, str(getattr(ds, 'PatientAge', '')), str(getattr(ds, 'ViewPosition', '')).upper()
+
+
+# ==========================================================
+# PREPARATION POUR L'INFERENCE ACADEMIQUE LOCALE
+# ==========================================================
+
+def prepare_local_pixels(pixels):
+    """Preparer des pixels deja decodes pour le modele local."""
+
+    from .candidate_transform import transform_candidate_pixels
+
+    # 1. Reutiliser exactement le pretraitement d'entrainement
+    # Le mode inference desactive les augmentations
+    tensor, g = transform_candidate_pixels(
+        pixels,
+        split="inference"
+    )
+
+    # 2. Ajouter la dimension Batch
+    # (3, 224, 224) -> (1, 3, 224, 224)
+    tensor = tensor.unsqueeze(0)
+
+    # 3. Verifier le contrat d'entree du modele
+    if tensor.shape != (1, 3, 224, 224):
+        raise ValueError("Dimensions invalides")
+
+    if tensor.dtype != torch.float32:
+        raise ValueError("Type du tenseur invalide")
+
+    if not torch.isfinite(tensor).all():
+        raise ValueError("Tenseur non fini")
+
+    # 4. Recuperer la geometrie exacte
+    h, w = g["raw_hw"]
+    nh, nw = g["resized_hw"]
+
+    top = g["top"]
+    left = g["left"]
+
+    sx = g["sx"]
+    sy = g["sy"]
+
+    # Matrice identite : aucune rotation
+    identity = [
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0]
+    ]
+
+    # Transformation de redimensionnement
+    resize_matrix = [
+        [sx, 0.0, 0.0],
+        [0.0, sy, 0.0],
+        [0.0, 0.0, 1.0]
+    ]
+
+    # Transformation de padding
+    pad_matrix = [
+        [1.0, 0.0, float(left)],
+        [0.0, 1.0, float(top)],
+        [0.0, 0.0, 1.0]
+    ]
+
+    # 5. Construire la geometrie pour Grad-CAM
+    geometry = {
+        "raw_hw": (h, w),
+        "canonical_hw": (h, w),
+        "model_hw": (224, 224),
+
+        "raw_to_canonical": identity,
+
+        "canonical_to_model": [
+            [sx, 0.0, float(left)],
+            [0.0, sy, float(top)],
+            [0.0, 0.0, 1.0]
+        ],
+
+        # Region utile de l'image sans padding
+        "model_valid_rect": (
+            left,
+            top,
+            left + nw,
+            top + nh
+        ),
+
+        "canonical_valid_rect": (0, 0, w, h),
+
+        # Historique des operations geometriques
+        "operations": [
+            {
+                "kind": "resize",
+                "input_hw": (h, w),
+                "output_hw": (nh, nw),
+                "matrix": resize_matrix,
+                "rect_xyxy": None
+            },
+            {
+                "kind": "pad",
+                "input_hw": (nh, nw),
+                "output_hw": (224, 224),
+                "matrix": pad_matrix,
+                "rect_xyxy": (
+                    left,
+                    top,
+                    left + nw,
+                    top + nh
+                )
+            }
+        ],
+
+        "interpolation": "bilinear",
+        "align_corners": False
+    }
+
+    # Retourner le tenseur et sa geometrie
+    return {
+        "tensor": tensor,
+        "geometry": geometry
+    }
+
+
+# ==========================================================
+# DECODAGE DES IMAGES POUR L'INFERENCE LOCALE
+# ==========================================================
+
+def decode_local_image_bytes(content):
+    """Decoder une image PNG ou JPEG pour le prototype local."""
+
+    from ..data.pixel_readers import decode_chexpert_bytes
+
+    # 1. Verifier le contenu binaire
+    if not isinstance(content, bytes) or not content:
+        raise ValueError("Contenu image invalide")
+
+    # Limite provisoire du prototype local : 16 Mio
+    max_bytes = 16 * 1024**2
+
+    if len(content) > max_bytes:
+        raise ValueError("Fichier trop volumineux")
+
+    # 2. Verifier le format reel de l'image
+    # Sans se fier a son extension
+    with Image.open(io.BytesIO(content)) as image:
+
+        if image.format not in ("PNG", "JPEG"):
+            raise ValueError("Format non autorise")
+
+        # Refuser les images contenant plusieurs frames
+        if getattr(image, "n_frames", 1) != 1:
+            raise ValueError("Image multiframe interdite")
+
+        # Verifier les dimensions avant decodage
+        width, height = image.size
+
+        if not (0 < width <= 4096 and 0 < height <= 4096):
+            raise ValueError("Dimensions invalides")
+
+        # Refuser les transformations d'orientation
+        orientation = image.getexif().get(274, 1)
+
+        if orientation != 1:
+            raise ValueError("Orientation non supportee")
+
+        # Refuser les profils de couleur non pris en charge
+        if "icc_profile" in image.info:
+            raise ValueError("Profil ICC non supporte")
+
+        # Refuser la transparence
+        if "A" in image.getbands() or "transparency" in image.info:
+            raise ValueError("Transparence non supportee")
+
+    # 3. Reutiliser le decodeur du Data Engineer
+    pixels = decode_chexpert_bytes(content)
+
+    # 4. Controler la taille des pixels decodes
+    if pixels.nbytes > 64 * 1024**2:
+        raise ValueError("Image decodee trop volumineuse")
+
+    return pixels
