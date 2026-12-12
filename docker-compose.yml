@@ -1,0 +1,55 @@
+# PneumoVision AI — demonstration locale reproductible (G14).
+# Par defaut : profil "release" honnete (aucune release promue => /ready 503).
+# Demo avec le stub marque : docker compose -f docker-compose.yml -f docker-compose.mock.yml up --build
+# Les limites (memoire, CPU, tmpfs, delais) sont PROVISOIRES : a mesurer puis approuver.
+name: pneumovision
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.13-slim-bookworm}
+        SERVE_LOCK: ${SERVE_LOCK:-requirements/locks/linux-api-cpu.txt}
+    environment:
+      APP_ENV: ${APP_ENV:-release}
+      PNEUMOVISION_DEV_MOCK: ${PNEUMOVISION_DEV_MOCK:-false}
+      ENABLE_API_DOCS: "false"
+      MAX_INFLIGHT_PREDICTIONS: ${MAX_INFLIGHT_PREDICTIONS:-2}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    networks: [internal]
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${API_RAM_LIMIT:-1g}
+    cpus: ${API_CPU_LIMIT:-2}
+    restart: unless-stopped
+
+  web:
+    build:
+      context: frontend
+      dockerfile: Dockerfile
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-alpine}
+        NGINX_IMAGE: ${NGINX_IMAGE:-nginxinc/nginx-unprivileged:1.29-alpine}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    networks: [internal, edge]
+    depends_on:
+      api:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${WEB_RAM_LIMIT:-256m}
+    restart: unless-stopped
+
+networks:
+  internal:
+    internal: true   # l'API n'a aucun acces sortant et n'est pas publiee
+  edge: {}

@@ -1,0 +1,7 @@
+# Surcouche de DEMONSTRATION LOCALE : active le stub MOCK/FIXTURE (scores factices).
+# Jamais en release : l'API refuse de demarrer si APP_ENV=release avec ce stub.
+services:
+  api:
+    environment:
+      APP_ENV: development
+      PNEUMOVISION_DEV_MOCK: "true"
