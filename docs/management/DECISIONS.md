@@ -205,3 +205,23 @@ Les justificatifs d'autorisation et de contrôle d'accès sont conservés sépar
 L'utilisation académique des poids ImageNet et le prétraitement du profil local ont été vérifiés et approuvés.
 
 Les partitions de test restent isolées pendant le développement.
+
+## R02-LOCAL-DENSENET-E3-01 — Fine-tuning
+
+- Architecture : DenseNet121.
+- Initialisation : meilleur checkpoint du Transfer Learning, époque 4.
+- Profil : academic_local_real_v1.
+- Dégel des convolutions du Dense Block 4.
+- Batch Normalization et norm5 maintenues gelées.
+- Paramètres entraînables : 2 132 995.
+- Nombre d'époques : 3, selon le budget de calcul disponible.
+- Batch size : 4.
+- Learning rate du dernier bloc : 0.0001.
+- Learning rate du classificateur : 0.0003.
+- Weight decay : 0.0001.
+- Optimiseur : AdamW.
+- Loss : CrossEntropy non pondérée.
+- Sélection : Validation Loss minimale.
+- Prétraitement et partitions identiques aux expériences précédentes.
+
+Les partitions de test restent isolées. La sélection du modèle final repose uniquement sur les résultats de Validation.

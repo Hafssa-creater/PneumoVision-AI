@@ -1,14 +1,10 @@
 
-# Configuration du Transfer Learning avec DenseNet121
+# Configuration de DenseNet121
 
 model:
   name: densenet121
   num_classes: 3
-
-  # Poids préentraînés sur ImageNet
   weights: IMAGENET1K_V1
-
-  # Entraîner uniquement le classificateur
   phase: feature_extraction
 
 data:
@@ -16,6 +12,7 @@ data:
   profile: academic_local_real_v1
   batch_size: 4
 
+# Phase 1 : Transfer Learning
 training:
   seed: 42
   epochs: 5
@@ -25,11 +22,33 @@ training:
   loss: cross_entropy
   device: auto
 
-# Sélectionner le meilleur modèle sur Validation
+# Phase 2 : Fine-tuning
+fine_tuning:
+  phase: fine_tuning
+
+  # Meilleur checkpoint du Transfer Learning
+  parent_checkpoint: artifacts/runs/densenet121_20261212_014232_888196/best.pt
+
+  # Nombre d'epoques provisoire
+  epochs: 3
+
+  # Taux d'apprentissage du dernier bloc
+  backbone_learning_rate: 0.0001
+
+  # Taux d'apprentissage du classificateur
+  classifier_learning_rate: 0.0003
+
+  # Regularisation
+  weight_decay: 0.0001
+
+  # Politique de degel
+  unfreeze_block: denseblock4
+  freeze_batchnorm: true
+  freeze_norm5: true
+
 selection:
   metric: val_loss
   direction: min
 
-# Dossier privé des résultats
 output:
   directory: artifacts/runs
