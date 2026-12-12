@@ -3,17 +3,12 @@
 
 protocol:
   id: R02-EVALUATION-01
-  status: pending
-  approval_ref: null
+  status: approved
+  approval_ref: R02-FINAL-EVAL-01
   model_freeze_ref: R02-MODEL-FREEZE-01
   reference_protocol: configs/evaluation.yaml
-
-protocol:
-  id: R02-EVALUATION-01
-  status: pending
-  approval_ref: null
-  model_freeze_ref: R02-MODEL-FREEZE-01
-
+  local_exception_ref: R01-R02-LOCAL-EVAL-01
+  
 # Donnees et pretraitement
 data:
   profile: academic_local_real_v1

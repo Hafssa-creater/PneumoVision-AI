@@ -265,3 +265,23 @@ Le Recall de la classe 1 est toutefois inférieur à celui du Transfer Learning 
 Les trois checkpoints sont gelés pour l'évaluation comparative finale. Aucun ajustement des poids ou des hyperparamètres ne sera effectué à partir des résultats de Test.
 
 Les checkpoints restent stockés dans l'espace privé local. L'accès aux partitions de Test reste conditionné à la validation du protocole d'évaluation.
+
+## R02-FINAL-EVAL-01 — Approbation de l'évaluation finale locale
+
+Date : 12 décembre 2026.
+
+Référence de l'exception locale : R01-R02-LOCAL-EVAL-01.
+
+Selon la confirmation de la responsable Medical AI Engineering, l'équipe et le responsable Data Engineering approuvent l'évaluation finale locale et confirment les droits nécessaires à son exécution.
+
+- Profil de développement : academic_local_real_v1.
+- Test interne : RSNA et CheXpert.
+- Test externe : sous-ensemble réservé de VinBigData.
+- Modèles évalués : CNN baseline, DenseNet121 Transfer Learning et DenseNet121 Fine-tuned.
+- Modèle principal : DenseNet121 Fine-tuned, époque 2.
+- Méthode de scoring : Softmax sans calibration.
+- Aucun réentraînement ni ajustement après consultation des résultats de Test.
+- Aucune nouvelle sélection sur les partitions de Test.
+- Conservation privée des résultats.
+
+Cette approbation concerne uniquement le protocole académique local. Elle ne constitue ni une validation du protocole canonique ni une validation clinique.
