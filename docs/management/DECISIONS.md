@@ -285,3 +285,36 @@ Selon la confirmation de la responsable Medical AI Engineering, l'équipe et le 
 - Conservation privée des résultats.
 
 Cette approbation concerne uniquement le protocole académique local. Elle ne constitue ni une validation du protocole canonique ni une validation clinique.
+
+
+## R02-EXPORT-COMPATIBILITY-01
+
+- Date : 2026-12-12
+- Modele : DenseNet121 Fine-tuned
+- Epoque selectionnee : 2
+- Commit entrainement : a62ae34552b48e48c05fac7864310349053e69e8
+- Commit de verification : 008129f
+
+### Verifications techniques
+
+- Architecture du modele inchangee.
+- Transformation candidate des images inchangee.
+- Configuration du pretraitement inchangee.
+- Extraction du state_dict validee.
+- Reconstruction stricte du modele validee.
+- Parite exacte des logits sur le test synthetique.
+- Poids et buffers inchanges.
+- Taille du modele exportable : 27.05 Mio.
+- Checkpoint source intact.
+
+### Decision
+
+Compatibilite technique locale verifiee sur le perimetre
+controle. Aucun nouvel entrainement necessaire.
+
+La promotion definitive reste conditionnee par
+l'approbation du pretraitement, la revue du bundle
+et les droits de transmission.
+
+Aucune release publiee.
+Aucun nouvel acces aux partitions Test.
