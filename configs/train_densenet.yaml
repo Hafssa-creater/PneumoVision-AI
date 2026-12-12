@@ -1,0 +1,35 @@
+
+# Configuration du Transfer Learning avec DenseNet121
+
+model:
+  name: densenet121
+  num_classes: 3
+
+  # Poids préentraînés sur ImageNet
+  weights: IMAGENET1K_V1
+
+  # Entraîner uniquement le classificateur
+  phase: feature_extraction
+
+data:
+  mode: real
+  profile: academic_local_real_v1
+  batch_size: 4
+
+training:
+  seed: 42
+  epochs: 5
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  optimizer: AdamW
+  loss: cross_entropy
+  device: auto
+
+# Sélectionner le meilleur modèle sur Validation
+selection:
+  metric: val_loss
+  direction: min
+
+# Dossier privé des résultats
+output:
+  directory: artifacts/runs

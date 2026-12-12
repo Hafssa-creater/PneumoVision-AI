@@ -185,3 +185,23 @@ Le CNN baseline sera entraîné pendant cinq époques avec AdamW et CrossEntropy
 La comparaison mono-source/multisource est reportée. Les partitions de test restent réservées à l'évaluation finale après gel des modèles.
 
 Les justificatifs d'autorisation et de contrôle d'accès sont conservés séparément dans l'espace privé autorisé.
+
+## R02-LOCAL-DENSENET-E2-01 — Transfer Learning
+
+- Architecture : DenseNet121.
+- Initialisation : IMAGENET1K_V1.
+- Backbone et Batch Normalization gelés.
+- Classificateur Linear(1024, 3) entraînable.
+- Profil : academic_local_real_v1.
+- Prétraitement identique à celui du CNN baseline.
+- Entraînement classique sans Feature Caching.
+- Nombre d'époques : 5.
+- Batch size : 4.
+- Optimiseur : AdamW.
+- Learning rate : 0.001.
+- Sélection : Validation Loss minimale.
+- SHA-256 des poids ImageNet : `a639ec97d7c33b07ae66f0b5fb7d0192f95a3b11b7576c66c0126c2a727c4395`.
+
+L'utilisation académique des poids ImageNet et le prétraitement du profil local ont été vérifiés et approuvés.
+
+Les partitions de test restent isolées pendant le développement.

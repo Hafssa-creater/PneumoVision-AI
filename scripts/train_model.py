@@ -1,5 +1,5 @@
 
-"""Script principal d'entraînement du CNN baseline de PneumoVision AI."""
+"""Entraînement du CNN baseline et de DenseNet121."""
 
 import argparse
 import hashlib
@@ -26,14 +26,25 @@ from pneumovision.training.train import run_epoch
 # 1. CONFIGURATION DU PROJET
 # ==========================================================
 
-# Identifier le dossier racine du projet
 ROOT = Path(__file__).resolve().parents[1]
 
+# Configurations disponibles
+CONFIGS = {
+    "baseline": "train_baseline.yaml",
+    "densenet": "train_densenet.yaml"
+}
 
-def load_config():
-    """Charger les hyperparamètres depuis le fichier YAML."""
+# Empreinte complète des poids ImageNet téléchargés
+IMAGENET_SHA256 = (
+    "a639ec97d7c33b07ae66f0b5fb7d0192"
+    "f95a3b11b7576c66c0126c2a727c4395"
+)
 
-    path = ROOT / "configs" / "train_baseline.yaml"
+
+def load_config(model_name):
+    """Charger la configuration correspondant au modèle."""
+
+    path = ROOT / "configs" / CONFIGS[model_name]
 
     with open(path, encoding="utf-8") as file:
         return yaml.safe_load(file)
@@ -51,26 +62,19 @@ def set_seed(seed):
 
 
 def get_device():
-    """Sélectionner le GPU CUDA si disponible, sinon le CPU."""
+    """Sélectionner automatiquement le CPU ou le GPU."""
 
     return torch.device(
         "cuda" if torch.cuda.is_available() else "cpu"
     )
 
 
-# ==========================================================
-# 2. TRAÇABILITÉ DES DONNÉES
-# ==========================================================
-
 def file_sha256(path):
     """Calculer l'empreinte SHA-256 d'un fichier."""
 
-    # Initialiser le calcul de l'empreinte
     digest = hashlib.sha256()
 
-    # Lire progressivement le fichier pour économiser la mémoire
     with open(path, "rb") as file:
-
         for block in iter(
             lambda: file.read(1024 * 1024), b""
         ):
@@ -80,7 +84,114 @@ def file_sha256(path):
 
 
 # ==========================================================
-# 3. ORCHESTRATION DE L'ENTRAÎNEMENT
+# 2. CONSTRUCTION DU MODELE
+# ==========================================================
+
+def build_model(config, real=False):
+    """Construire le modèle sélectionné dans le YAML."""
+
+    model_config = config["model"]
+
+    name = model_config["name"]
+    num_classes = model_config["num_classes"]
+
+    provenance = {}
+    weights_path = None
+
+    # ------------------------------------------------------
+    # A. CNN BASELINE
+    # ------------------------------------------------------
+
+    if name == "cnn_baseline":
+
+        model = BaselineCNN(
+            num_classes=num_classes
+        )
+
+        provenance["initialization"] = "random"
+
+    # ------------------------------------------------------
+    # B. DENSENET121
+    # ------------------------------------------------------
+
+    elif name == "densenet121":
+
+        import torchvision
+
+        from torchvision.models import DenseNet121_Weights
+        from pneumovision.models.densenet import (
+            DenseNet121Classifier
+        )
+
+        if model_config["phase"] != "feature_extraction":
+            raise ValueError("Phase non supportee")
+
+        if model_config["weights"] != "IMAGENET1K_V1":
+            raise ValueError("Version des poids non supportee")
+
+        # Aucun téléchargement pour les tests synthétiques
+        weights = None
+
+        if real:
+
+            # Sélection explicite des poids préentraînés
+            weights = DenseNet121_Weights.IMAGENET1K_V1
+
+            # Localiser les poids déjà téléchargés
+            weights_path = (
+                Path(torch.hub.get_dir())
+                / "checkpoints"
+                / "densenet121-a639ec97.pth"
+            )
+
+            if not weights_path.is_file():
+                raise FileNotFoundError(
+                    "Poids ImageNet absents du cache"
+                )
+
+            # Vérifier les poids avant leur chargement
+            digest = file_sha256(weights_path)
+
+            if digest != IMAGENET_SHA256:
+                raise RuntimeError(
+                    "Empreinte des poids ImageNet invalide"
+                )
+
+            # Enregistrer la provenance du préentraînement
+            provenance.update({
+                "initialization": "imagenet",
+                "weights": weights.name,
+                "weights_url": weights.url,
+                "weights_sha256": digest
+            })
+
+        else:
+            provenance["initialization"] = "random_synthetic"
+
+        # Construire DenseNet et remplacer son classificateur
+        model = DenseNet121Classifier(
+            num_classes=num_classes,
+            weights=weights
+        )
+
+        provenance.update({
+            "torchvision_version": torchvision.__version__,
+            "phase": "feature_extraction",
+            "backbone_frozen": True,
+            "batchnorm_frozen": True
+        })
+
+    else:
+
+        raise ValueError(
+            f"Architecture non supportee : {name}"
+        )
+
+    return model, provenance, weights_path
+
+
+# ==========================================================
+# 3. ORCHESTRATION DE L'ENTRAINEMENT
 # ==========================================================
 
 def fit(
@@ -93,26 +204,32 @@ def fit(
     epochs,
     provenance
 ):
-    """Coordonner les différentes époques d'entraînement."""
+    """Coordonner les époques d'entraînement."""
 
-    # Fonction de perte non pondérée pour les trois classes
+    # Fonction de perte pour les trois classes exclusives
     criterion = nn.CrossEntropyLoss()
+
+    # Sélectionner uniquement les paramètres entraînables
+    trainable_params = [
+        p for p in model.parameters()
+        if p.requires_grad
+    ]
+
+    if not trainable_params:
+        raise RuntimeError("Aucun parametre entrainable")
 
     # Initialiser l'optimiseur une seule fois
     optimizer = torch.optim.AdamW(
-        model.parameters(),
+        trainable_params,
         lr=config["training"]["learning_rate"],
         weight_decay=config["training"]["weight_decay"]
     )
 
-    # Historique des performances
     history = []
 
-    # Initialiser le critère de sélection du meilleur modèle
     best_val_loss = float("inf")
     best_epoch = None
 
-    # Créer le dossier des résultats
     run_dir.mkdir(parents=True, exist_ok=True)
 
     # Boucle principale des époques
@@ -123,7 +240,7 @@ def fit(
         print("=" * 50)
 
         # --------------------------------------------------
-        # A. ENTRAÎNEMENT
+        # A. ENTRAINEMENT
         # --------------------------------------------------
 
         print("Entrainement en cours...", flush=True)
@@ -137,7 +254,7 @@ def fit(
             expected_split="train"
         )
 
-        # Vérifier que toutes les images Train ont été traitées
+        # Vérifier que toutes les images ont été traitées
         if hasattr(train_loader, "dataset"):
 
             if train_results["samples"] != len(
@@ -161,7 +278,6 @@ def fit(
             expected_split="val"
         )
 
-        # Vérifier que toutes les images Val ont été traitées
         if hasattr(val_loader, "dataset"):
 
             if val_results["samples"] != len(
@@ -172,7 +288,7 @@ def fit(
                 )
 
         # --------------------------------------------------
-        # C. HISTORIQUE DES PERFORMANCES
+        # C. HISTORIQUE ET AFFICHAGE
         # --------------------------------------------------
 
         history.append({
@@ -181,52 +297,37 @@ def fit(
             "val": val_results
         })
 
-        # Afficher les résultats de l'époque
-        print("\n--- TRAIN ---")
+        # Afficher les performances des deux partitions
+        for name, results in [
+            ("Train", train_results),
+            ("Val", val_results)
+        ]:
 
-        print(
-            f"Train Loss : {train_results['loss']:.4f}"
-        )
+            print(f"\n--- {name.upper()} ---")
 
-        print(
-            f"Train Accuracy : "
-            f"{train_results['accuracy']:.2%}"
-        )
+            print(
+                f"{name} Loss : {results['loss']:.4f}"
+            )
 
-        print(
-            f"Train Macro-F1 : "
-            f"{train_results['macro_f1']}"
-        )
+            print(
+                f"{name} Accuracy : "
+                f"{results['accuracy']:.2%}"
+            )
 
-        print(
-            "Images Train :", train_results["samples"]
-        )
+            print(
+                f"{name} Macro-F1 : "
+                f"{results['macro_f1']}"
+            )
 
-        print("\n--- VALIDATION ---")
-
-        print(
-            f"Val Loss : {val_results['loss']:.4f}"
-        )
-
-        print(
-            f"Val Accuracy : "
-            f"{val_results['accuracy']:.2%}"
-        )
-
-        print(
-            f"Val Macro-F1 : "
-            f"{val_results['macro_f1']}"
-        )
-
-        print(
-            "Images Val :", val_results["samples"]
-        )
+            print(
+                f"Images {name} :",
+                results["samples"]
+            )
 
         # --------------------------------------------------
-        # D. SÉLECTION DU MEILLEUR MODÈLE
+        # D. SELECTION DU MEILLEUR MODELE
         # --------------------------------------------------
 
-        # Vérifier si la Validation Loss s'est améliorée
         improved = val_results["loss"] < best_val_loss
 
         if improved:
@@ -238,38 +339,24 @@ def fit(
         # E. SAUVEGARDE DES CHECKPOINTS
         # --------------------------------------------------
 
-        # Conserver les informations de l'entraînement
         checkpoint = {
-
             "epoch": epoch,
-
-            # Poids et biais appris par le CNN
             "model_state_dict": model.state_dict(),
-
-            # État interne de l'optimiseur
             "optimizer_state_dict": optimizer.state_dict(),
-
-            # Informations sur le meilleur modèle
             "best_val_loss": best_val_loss,
             "best_epoch": best_epoch,
-
-            # Hyperparamètres utilisés
             "config": config,
-
-            # Traçabilité de l'expérience
             "provenance": provenance,
-
-            # Historique des performances
             "history": history
         }
 
-        # Sauvegarder systématiquement le dernier état
+        # Sauvegarder le dernier état
         torch.save(
             checkpoint,
             run_dir / "latest.pt"
         )
 
-        # Sauvegarder uniquement le meilleur état
+        # Sauvegarder le meilleur état
         if improved:
 
             torch.save(
@@ -279,10 +366,7 @@ def fit(
 
             print("\nMeilleur modele sauvegarde.")
 
-        # --------------------------------------------------
-        # F. SAUVEGARDE DE L'HISTORIQUE
-        # --------------------------------------------------
-
+        # Sauvegarder les métriques
         with open(
             run_dir / "history.json",
             "w",
@@ -296,7 +380,6 @@ def fit(
                 allow_nan=False
             )
 
-    # Afficher le bilan de l'entraînement
     print("\n" + "=" * 50)
     print("ENTRAINEMENT TERMINE")
     print("=" * 50)
@@ -308,21 +391,155 @@ def fit(
 
 
 # ==========================================================
-# 4. FONCTION PRINCIPALE
+# 4. TEST SYNTHETIQUE
+# ==========================================================
+
+def test_pipeline(model, config, device):
+    """Vérifier le pipeline sans utiliser les données réelles."""
+
+    print("\nMODE TEST SYNTHETIQUE")
+
+    # Simuler quatre images d'entraînement
+    train_loader = [(
+        torch.randn(4, 3, 224, 224),
+        torch.tensor([0, 1, 2, 1]),
+        {"split": ["train"] * 4}
+    )]
+
+    # Simuler quatre images de validation distinctes
+    val_loader = [(
+        torch.randn(4, 3, 224, 224),
+        torch.tensor([0, 1, 2, 0]),
+        {"split": ["val"] * 4}
+    )]
+
+    is_densenet = (
+        config["model"]["name"] == "densenet121"
+    )
+
+    # Conserver les paramètres et buffers du backbone gelé
+    if is_densenet:
+
+        model.train()
+
+        assert not model.network.features.training
+        assert model.network.classifier.training
+
+        frozen_before = {
+            name: tensor.detach().clone()
+            for name, tensor in
+            model.network.features.state_dict().items()
+        }
+
+        classifier_before = (
+            model.network.classifier.weight.detach().clone()
+        )
+
+    # Les checkpoints synthétiques sont temporaires
+    with tempfile.TemporaryDirectory() as folder:
+
+        run_dir = Path(folder)
+
+        # Tester le calcul de l'empreinte SHA-256
+        test_file = run_dir / "hash_test.txt"
+        test_file.write_bytes(b"abc")
+
+        assert file_sha256(test_file) == (
+            "ba7816bf8f01cfea414140de5dae2223"
+            "b00361a396177a9cb410ff61f20015ad"
+        )
+
+        # Exécuter deux époques synthétiques
+        history = fit(
+            model,
+            train_loader,
+            val_loader,
+            config,
+            device,
+            run_dir,
+            epochs=2,
+            provenance={"mode": "synthetic"}
+        )
+
+        # Vérifier les résultats générés
+        assert (run_dir / "best.pt").is_file()
+        assert (run_dir / "latest.pt").is_file()
+        assert (run_dir / "history.json").is_file()
+
+        assert len(history) == 2
+
+        # Vérifier la sélection du meilleur checkpoint
+        best = torch.load(
+            run_dir / "best.pt",
+            map_location="cpu",
+            weights_only=True
+        )
+
+        expected_best = min(
+            history,
+            key=lambda record: record["val"]["loss"]
+        )
+
+        assert (
+            best["best_val_loss"]
+            == expected_best["val"]["loss"]
+        )
+
+        assert (
+            best["epoch"]
+            == expected_best["epoch"]
+        )
+
+        # Vérifier le gel effectif de DenseNet121
+        if is_densenet:
+
+            frozen_after = (
+                model.network.features.state_dict()
+            )
+
+            for name, tensor in frozen_before.items():
+
+                assert torch.equal(
+                    tensor,
+                    frozen_after[name]
+                ), f"Backbone modifie : {name}"
+
+            # Vérifier que le classificateur a appris
+            assert not torch.equal(
+                classifier_before,
+                model.network.classifier.weight
+            )
+
+            print("BACKBONE INCHANGE : OK")
+            print("BATCH NORMALIZATION GELEE : OK")
+            print("CLASSIFICATEUR MIS A JOUR : OK")
+
+    print("\nTEST PIPELINE REUSSI")
+
+
+# ==========================================================
+# 5. FONCTION PRINCIPALE
 # ==========================================================
 
 def main():
-    """Initialiser et lancer le pipeline d'entraînement."""
+    """Sélectionner et entraîner le modèle demandé."""
 
     parser = argparse.ArgumentParser()
 
-    # Le mode réel doit être demandé explicitement
+    # Choisir l'architecture à entraîner
+    parser.add_argument(
+        "--model",
+        choices=["baseline", "densenet"],
+        default="baseline"
+    )
+
+    # Autoriser explicitement le mode réel
     parser.add_argument(
         "--real",
         action="store_true"
     )
 
-    # Référence d'une approbation réellement établie
+    # Référence d'une approbation effective
     parser.add_argument(
         "--approval-ref",
         default=None
@@ -330,216 +547,134 @@ def main():
 
     args = parser.parse_args()
 
+    config = load_config(args.model)
+
     # ------------------------------------------------------
-    # A. CHARGER LA CONFIGURATION
+    # A. VERIFICATION DE LA CONFIGURATION
     # ------------------------------------------------------
 
-    config = load_config()
+    expected_model = {
+        "baseline": "cnn_baseline",
+        "densenet": "densenet121"
+    }[args.model]
 
-    # Vérifier l'architecture
-    if config["model"]["name"] != "cnn_baseline":
-        raise ValueError("Architecture non supportee")
+    if config["model"]["name"] != expected_model:
+        raise ValueError("Architecture incompatible")
 
-    # Vérifier le nombre de classes
     if config["model"]["num_classes"] != 3:
         raise ValueError("Nombre de classes invalide")
 
-    # Vérifier l'optimiseur
     if config["training"]["optimizer"] != "AdamW":
         raise ValueError("Optimiseur non supporte")
 
-    # Vérifier la fonction de perte
     if config["training"]["loss"] != "cross_entropy":
         raise ValueError("Loss non supportee")
 
-    # Vérifier le périphérique configuré
     if config["training"]["device"] != "auto":
-        raise ValueError(
-            "Configuration device non supportee"
-        )
+        raise ValueError("Device non supporte")
 
-    # Vérifier le nombre d'époques
     if config["training"]["epochs"] < 1:
         raise ValueError("Nombre d'epoques invalide")
 
-    # Vérifier le critère de sélection
     if config["selection"] != {
         "metric": "val_loss",
         "direction": "min"
     }:
-        raise ValueError(
-            "Critere de selection non supporte"
-        )
+        raise ValueError("Selection non supportee")
 
     # ------------------------------------------------------
-    # B. INITIALISATION
+    # B. CONDITIONS DU MODE REEL
     # ------------------------------------------------------
 
-    # Initialiser les sources d'aléatoire
+    if args.real:
+
+        if not args.approval_ref or not args.approval_ref.strip():
+
+            parser.error(
+                "Reference d'approbation obligatoire"
+            )
+
+        if config["data"]["mode"] != "real":
+            raise ValueError("Mode reel non configure")
+
+        if config["data"]["profile"] != "academic_local_real_v1":
+            raise ValueError("Profil non supporte")
+
+        # Vérifier que le dépôt Git est propre
+        status = subprocess.check_output(
+            ["git", "status", "--porcelain"],
+            cwd=ROOT,
+            text=True
+        ).strip()
+
+        if status:
+            raise RuntimeError(
+                "Le depot Git doit etre propre"
+            )
+
+        # Identifier la version du code utilisée
+        commit = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"],
+            cwd=ROOT,
+            text=True
+        ).strip()
+
+    # ------------------------------------------------------
+    # C. INITIALISATION DU MODELE
+    # ------------------------------------------------------
+
     set_seed(config["training"]["seed"])
 
-    # Sélectionner le CPU ou le GPU
     device = get_device()
 
-    print("Device :", device)
+    model, model_provenance, weights_path = build_model(
+        config,
+        real=args.real
+    )
 
-    # Construire notre CNN baseline
-    model = BaselineCNN(
-        num_classes=config["model"]["num_classes"]
-    ).to(device)
+    model = model.to(device)
 
-    # Compter les paramètres entraînables
+    # Compter les paramètres
+    total_parameters = sum(
+        p.numel() for p in model.parameters()
+    )
+
     trainable_parameters = sum(
         p.numel()
         for p in model.parameters()
         if p.requires_grad
     )
 
+    print("Modele :", config["model"]["name"])
+    print("Device :", device)
+    print("Parametres totaux :", total_parameters)
+    print("Parametres entrainables :", trainable_parameters)
+
     print(
-        "Parametres entrainables :",
-        trainable_parameters
+        "Parametres geles :",
+        total_parameters - trainable_parameters
     )
 
-    # ======================================================
-    # 5. MODE SYNTHÉTIQUE
-    # ======================================================
+    if args.model == "densenet":
 
-    # Tester le pipeline sans utiliser les radiographies
+        assert total_parameters == 6956931
+        assert trainable_parameters == 3075
+
+    # ------------------------------------------------------
+    # D. MODE SYNTHETIQUE
+    # ------------------------------------------------------
+
     if not args.real:
 
-        print("\nMODE TEST SYNTHETIQUE")
-
-        # Créer un batch Train fictif
-        train_loader = [(
-            torch.randn(4, 3, 224, 224),
-            torch.tensor([0, 1, 2, 1]),
-            {"split": ["train"] * 4}
-        )]
-
-        # Créer un batch Validation distinct
-        val_loader = [(
-            torch.randn(4, 3, 224, 224),
-            torch.tensor([0, 1, 2, 0]),
-            {"split": ["val"] * 4}
-        )]
-
-        # Utiliser un dossier temporaire pour les tests
-        with tempfile.TemporaryDirectory() as folder:
-
-            run_dir = Path(folder)
-
-            # Tester également la fonction SHA-256
-            test_file = run_dir / "hash_test.txt"
-            test_file.write_bytes(b"abc")
-
-            assert file_sha256(test_file) == (
-                "ba7816bf8f01cfea414140de5dae2223"
-                "b00361a396177a9cb410ff61f20015ad"
-            )
-
-            # Tester l'entraînement pendant deux époques
-            history = fit(
-                model,
-                train_loader,
-                val_loader,
-                config,
-                device,
-                run_dir,
-                epochs=2,
-                provenance={"mode": "synthetic"}
-            )
-
-            # Vérifier les fichiers générés
-            assert (run_dir / "best.pt").is_file()
-
-            assert (run_dir / "latest.pt").is_file()
-
-            assert (run_dir / "history.json").is_file()
-
-            # Vérifier le nombre d'époques exécutées
-            assert len(history) == 2
-
-            # Charger le meilleur checkpoint du test
-            best = torch.load(
-                run_dir / "best.pt",
-                map_location="cpu",
-                weights_only=True
-            )
-
-            # Déterminer la meilleure époque attendue
-            expected_best = min(
-                history,
-                key=lambda record: record["val"]["loss"]
-            )
-
-            # Vérifier la sélection du meilleur modèle
-            assert (
-                best["best_val_loss"]
-                == expected_best["val"]["loss"]
-            )
-
-            assert (
-                best["epoch"]
-                == expected_best["epoch"]
-            )
-
-        print("\nTEST PIPELINE REUSSI")
+        test_pipeline(model, config, device)
 
         return
 
     # ======================================================
-    # 6. MODE RÉEL
+    # 6. MODE REEL
     # ======================================================
 
-    # L'utilisation du mode réel nécessite une approbation
-    # effective du protocole, des droits et des accès.
-    # La référence seule ne constitue pas une autorisation.
-
-    if not args.approval_ref or not args.approval_ref.strip():
-
-        parser.error(
-            "Reference d'approbation obligatoire"
-        )
-
-    if config["data"]["mode"] != "real":
-
-        raise ValueError(
-            "Mode reel absent de la configuration"
-        )
-
-    if config["data"]["profile"] != "academic_local_real_v1":
-
-        raise ValueError(
-            "Profil de donnees non supporte"
-        )
-
-    # ------------------------------------------------------
-    # A. VÉRIFIER L'ÉTAT DU DÉPÔT GIT
-    # ------------------------------------------------------
-
-    status = subprocess.check_output(
-        ["git", "status", "--porcelain"],
-        cwd=ROOT,
-        text=True
-    ).strip()
-
-    if status:
-
-        raise RuntimeError(
-            "Le depot Git doit etre propre"
-        )
-
-    # Identifier le commit utilisé pour l'expérience
-    commit = subprocess.check_output(
-        ["git", "rev-parse", "HEAD"],
-        cwd=ROOT,
-        text=True
-    ).strip()
-
-    # ------------------------------------------------------
-    # B. IDENTIFIER LES DONNÉES DE DÉVELOPPEMENT
-    # ------------------------------------------------------
-
+    # Identifier les données locales
     data_root = Path(
         os.environ.get(
             "DATA_ROOT",
@@ -547,19 +682,17 @@ def main():
         )
     ).resolve()
 
-    # Dossier Gold Train/Validation
     release_dir = (
         data_root
         / "gold"
         / config["data"]["profile"]
     )
 
-    # Configuration du prétraitement
     preprocess_path = (
         ROOT / "configs" / "preprocess.yaml"
     )
 
-    # Identifier uniquement les fichiers de développement
+    # Fichiers nécessaires à la traçabilité
     source_files = {
         "release_sha256": release_dir / "release.json",
         "train_manifest_sha256": release_dir / "train.parquet",
@@ -567,17 +700,26 @@ def main():
         "preprocess_config_sha256": preprocess_path
     }
 
+    # Ajouter les poids ImageNet pour DenseNet
+    if weights_path is not None:
+
+        source_files["weights_sha256"] = weights_path
+
     # Calculer les empreintes avant l'entraînement
     data_hashes = {
         name: file_sha256(path)
         for name, path in source_files.items()
     }
 
+    if weights_path is not None:
+
+        if data_hashes["weights_sha256"] != IMAGENET_SHA256:
+            raise RuntimeError("Poids ImageNet modifies")
+
     # ------------------------------------------------------
-    # C. CHARGER LES VÉRITABLES DONNÉES
+    # A. CHARGEMENT DES DATA LOADERS
     # ------------------------------------------------------
 
-    # Importer uniquement l'interface Train/Validation
     from scripts.data_ai import build_loaders
 
     loaders = build_loaders(
@@ -588,30 +730,23 @@ def main():
         preprocess_path=preprocess_path
     )
 
-    # Vérifier que seules les deux partitions sont retournées
+    # Les données de test ne doivent pas être accessibles
+    # par cette interface d'entraînement
     if set(loaders) != {"train", "val"}:
 
-        raise RuntimeError(
-            "Partitions inattendues"
-        )
+        raise RuntimeError("Partitions inattendues")
 
     train_loader = loaders["train"]
     val_loader = loaders["val"]
 
-    # Vérifier la cohérence des DataLoaders
+    # Vérifier la configuration des DataLoaders
     for loader in (train_loader, val_loader):
 
         if loader.batch_size != config["data"]["batch_size"]:
-
-            raise ValueError(
-                "Batch size incompatible"
-            )
+            raise ValueError("Batch size incompatible")
 
         if loader.drop_last:
-
-            raise ValueError(
-                "Dernier batch ignore"
-            )
+            raise ValueError("Dernier batch ignore")
 
     print("\nMODE ENTRAINEMENT REEL")
 
@@ -627,12 +762,15 @@ def main():
     )
 
     # ------------------------------------------------------
-    # D. CRÉER LE DOSSIER DE L'EXPÉRIENCE
+    # B. DOSSIER DES RESULTATS
     # ------------------------------------------------------
 
-    # Générer un identifiant unique pour chaque entraînement
-    run_id = datetime.now().strftime(
-        "cnn_baseline_%Y%m%d_%H%M%S_%f"
+    timestamp = datetime.now().strftime(
+        "%Y%m%d_%H%M%S_%f"
+    )
+
+    run_id = (
+        f"{config['model']['name']}_{timestamp}"
     )
 
     run_dir = (
@@ -642,51 +780,37 @@ def main():
     )
 
     # ------------------------------------------------------
-    # E. TRAÇABILITÉ DE L'EXPÉRIENCE
+    # C. TRACABILITE
     # ------------------------------------------------------
 
     provenance = {
-
-        # Identification de l'expérience
         "mode": "real",
         "run_id": run_id,
-
-        # Version du code utilisé
+        "model": config["model"]["name"],
         "commit": commit,
-
-        # Référence de l'approbation externe
         "approval_ref": args.approval_ref,
-
-        # Environnement d'exécution
         "python_version": platform.python_version(),
         "torch_version": str(torch.__version__),
         "numpy_version": str(np.__version__),
         "platform": platform.platform(),
         "device": str(device),
-
-        # Configuration de l'aléatoire
         "seed": config["training"]["seed"],
-
-        # Profil Data Engineering
         "data_profile": config["data"]["profile"],
-
-        # Effectifs des partitions
         "train_samples": len(train_loader.dataset),
         "val_samples": len(val_loader.dataset),
-
-        # Nombre de paramètres entraînables
+        "total_parameters": total_parameters,
         "trainable_parameters": trainable_parameters,
-
-        # Date de l'expérience
         "created_at": datetime.now().astimezone().isoformat()
     }
 
-    # Ajouter les empreintes des manifestes
-    # et de la configuration du prétraitement
+    # Ajouter la provenance propre à l'architecture
+    provenance.update(model_provenance)
+
+    # Ajouter les empreintes des fichiers utilisés
     provenance.update(data_hashes)
 
     # ------------------------------------------------------
-    # F. LANCER L'ENTRAÎNEMENT
+    # D. LANCEMENT DE L'ENTRAINEMENT
     # ------------------------------------------------------
 
     fit(
@@ -700,7 +824,7 @@ def main():
         provenance=provenance
     )
 
-    # Vérifier que les fichiers de référence n'ont pas changé
+    # Vérifier que les fichiers n'ont pas changé
     final_hashes = {
         name: file_sha256(path)
         for name, path in source_files.items()
@@ -709,15 +833,15 @@ def main():
     if final_hashes != data_hashes:
 
         raise RuntimeError(
-            "Les fichiers Data ont change pendant "
-            "l'experience. Resultats non validables."
+            "Fichiers modifies pendant l'experience. "
+            "Resultats non validables."
         )
 
     print("\nResultats disponibles dans :", run_dir)
 
 
 # ==========================================================
-# 7. POINT D'ENTRÉE DU SCRIPT
+# 7. POINT D'ENTREE
 # ==========================================================
 
 if __name__ == "__main__":
