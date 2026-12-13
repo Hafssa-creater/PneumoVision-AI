@@ -1,0 +1,82 @@
+@import "@fontsource-variable/atkinson-hyperlegible-next";
+@import "tailwindcss";
+
+/* Palette « salle de lecture » : base bleutee du film radiographique,
+   argent de l'emulsion, sarcelle du projet, ambre pour la prudence. */
+@theme {
+  --font-sans: "Atkinson Hyperlegible Next Variable", "Segoe UI", system-ui, sans-serif;
+
+  --color-film: #0c1722;
+  --color-plate: #122130;
+  --color-plate-raised: #172a3b;
+  --color-edge: #223548;
+  --color-edge-strong: #33506a;
+  --color-silver: #dce5ec;
+  --color-silver-dim: #93a6b6;
+  --color-lumen: #45bfb3;
+  --color-lumen-deep: #2a8f86;
+  --color-caution: #e8b04b;
+  --color-alert: #ef7d6d;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--color-film);
+    color: var(--color-silver);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    min-height: 100dvh;
+    line-height: 1.55;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-lumen);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-lumen) 35%, transparent);
+  }
+}
+
+@layer components {
+  /* Ecran du negatoscope : la seule surface qui « s'allume ». */
+  .lightbox {
+    background:
+      radial-gradient(ellipse at 50% 40%, color-mix(in oklab, var(--color-silver) 7%, transparent), transparent 70%),
+      #091119;
+    box-shadow: inset 0 0 0 1px var(--color-edge), inset 0 0 60px rgb(0 0 0 / 0.55);
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .heat-legend {
+    background: linear-gradient(
+      90deg,
+      #000004 0%,
+      #320a5e 18%,
+      #781c6d 36%,
+      #bc3754 54%,
+      #ed6925 72%,
+      #fbb61a 88%,
+      #fcffa4 100%
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
